@@ -1,0 +1,31 @@
+YALDO
+
+Intelligence • Création • Innovation
+
+YALDO est un assistant d'intelligence artificielle polyvalent développé par YALDO Creative Studio.
+
+Vision
+
+Construire un assistant intelligent capable d'accompagner les utilisateurs dans les sciences, l'ingénierie, la technologie, la programmation, la recherche, la création documentaire et les activités quotidiennes.
+
+Version
+
+YALDO v1.1
+
+Architecture envisagée
+
+- Frontend : React, Vite et TypeScript
+- Application : Progressive Web App (PWA)
+- Backend : Cloudflare Workers
+- Authentification : Supabase Auth
+- Base de données : Supabase PostgreSQL
+- Stockage : Supabase Storage
+- Intelligence artificielle : OpenRouter et Gemini
+
+Identité technique
+
+Propulsé par YALDO Turbo v1_1.
+
+Statut
+
+Projet en phase de construction.
