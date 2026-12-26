@@ -79,6 +79,7 @@ function stripMarkdownForSpeech(markdown: string): string {
     .replace(/`([^`]+)`/g, '$1')
     .replace(/#{1,4}\s+/g, '')
     .replace(/^\s*--\s*$/gm, '')
+    .replace(/<br\s*\/?>/gi, ' ')
     .replace(/\|/g, ' ')
     .replace(/^\s*[-*•]\s+/gm, '')
     .replace(/\s+/g, ' ')
@@ -293,25 +294,22 @@ function App() {
 
   const activeToolMeta = TOOL_ITEMS.find((t) => t.mode === activeMode);
 
-  const floatingIconButtonStyle = {
-    width: 42,
-    height: 42,
-    padding: 0,
-    borderRadius: 15,
+  const floatingPillStyle = {
     display: 'inline-flex',
     alignItems: 'center',
-    justifyContent: 'center',
-    border: '1px solid rgba(226, 186, 140, 0.34)',
-    backdropFilter: 'blur(16px)',
-    WebkitBackdropFilter: 'blur(16px)',
-    background: dark
-      ? 'linear-gradient(145deg, rgba(36, 28, 21, 0.88), rgba(20, 16, 12, 0.82))'
-      : 'linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(242, 236, 227, 0.86))',
-    color: dark ? '#f3e5d3' : '#1b1612',
-    boxShadow: dark
-      ? '0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 226, 188, 0.14)'
-      : '0 10px 24px rgba(0, 0, 0, 0.12)',
-    cursor: 'pointer'
+    gap: 7,
+    height: 38,
+    padding: '0 13px',
+    borderRadius: 999,
+    border: '1px solid rgba(196, 154, 108, 0.34)',
+    backdropFilter: 'blur(14px)',
+    WebkitBackdropFilter: 'blur(14px)',
+    background: dark ? 'rgba(28, 22, 17, 0.84)' : 'rgba(255, 255, 255, 0.86)',
+    color: dark ? '#f4ece1' : '#1b1612',
+    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.32)',
+    cursor: 'pointer',
+    fontSize: 13,
+    fontWeight: 600
   } as const;
 
   return (
@@ -413,10 +411,7 @@ function App() {
             <span>Paramètres</span>
           </button>
 
-          <button
-            className="nav-item"
-            onClick={() => setDark(!dark)}
-          >
+          <button className="nav-item" onClick={() => setDark(!dark)}>
             {dark ? <Sun size={18} /> : <Moon size={18} />}
             <span>{dark ? 'Mode clair' : 'Mode sombre'}</span>
           </button>
@@ -439,10 +434,10 @@ function App() {
           display: 'flex',
           flexDirection: 'column',
           height: '100dvh',
+          minHeight: 0,
           overflow: 'hidden'
         }}
       >
-        {/* Deux boutons flottants : trois traits à gauche, + sobre à droite */}
         {!menuOpen && (
           <div
             style={{
@@ -461,25 +456,20 @@ function App() {
               type="button"
               onClick={() => setMenuOpen(true)}
               aria-label="Ouvrir le menu"
-              style={{ ...floatingIconButtonStyle, pointerEvents: 'auto' }}
+              style={{ ...floatingPillStyle, pointerEvents: 'auto' }}
             >
-              <Menu size={19} strokeWidth={1.9} />
+              <Menu size={18} />
+              <span>Menu</span>
             </button>
 
             <button
               type="button"
               onClick={handleNewChat}
               aria-label="Nouveau chat"
-              title="Nouveau chat"
-              style={{
-                ...floatingIconButtonStyle,
-                pointerEvents: 'auto',
-                background: dark
-                  ? 'linear-gradient(145deg, rgba(196, 154, 108, 0.24), rgba(28, 22, 17, 0.88))'
-                  : 'linear-gradient(145deg, rgba(196, 154, 108, 0.22), rgba(255, 255, 255, 0.92))'
-              }}
+              style={{ ...floatingPillStyle, pointerEvents: 'auto' }}
             >
-              <Plus size={19} strokeWidth={2} />
+              <Plus size={18} />
+              <span>Nouveau chat</span>
             </button>
           </div>
         )}
@@ -488,9 +478,13 @@ function App() {
           className="main-content"
           style={{
             flex: 1,
+            minHeight: 0,
             overflowY: 'auto',
-            paddingTop: 68,
-            paddingBottom: 128
+            WebkitOverflowScrolling: 'touch',
+            paddingTop: 72,
+            paddingBottom: 150,
+            paddingLeft: 'clamp(12px, 3vw, 24px)',
+            paddingRight: 'clamp(12px, 3vw, 24px)'
           }}
         >
           {section === 'Accueil' && (
@@ -515,7 +509,7 @@ function App() {
                 <div
                   style={{
                     width: '100%',
-                    maxWidth: 780,
+                    maxWidth: 820,
                     margin: '0 auto',
                     display: 'flex',
                     flexDirection: 'column',
@@ -528,7 +522,7 @@ function App() {
                         key={idx}
                         style={{
                           alignSelf: 'flex-end',
-                          maxWidth: '84%',
+                          maxWidth: 'min(84%, 640px)',
                           minWidth: 0,
                           padding: '10px 16px',
                           borderRadius: 20,
@@ -536,7 +530,7 @@ function App() {
                           overflowWrap: 'anywhere',
                           wordBreak: 'break-word',
                           lineHeight: 1.48,
-                          fontSize: 15,
+                          fontSize: 'clamp(14px, 1.8vw, 15.5px)',
                           background: dark
                             ? 'rgba(196, 154, 108, 0.2)'
                             : 'rgba(196, 154, 108, 0.18)',
@@ -662,7 +656,7 @@ function App() {
           )}
 
           {section === 'Historique' && (
-            <div style={{ width: '100%', maxWidth: 760, margin: '0 auto' }}>
+            <div style={{ width: '100%', maxWidth: 820, margin: '0 auto' }}>
               <h2 style={{ marginBottom: 14 }}>Historique local</h2>
               {conversations.length === 0 ? (
                 <p style={{ opacity: 0.75 }}>Aucune conversation enregistrée.</p>
@@ -749,7 +743,6 @@ function App() {
           )}
         </div>
 
-        {/* Voile dégradé sous la pilule du bas pour éviter tout texte collé/illisible */}
         {section === 'Accueil' && !menuOpen && (
           <div
             style={{
@@ -758,14 +751,14 @@ function App() {
               right: 0,
               bottom: 0,
               zIndex: 5,
-              padding: '28px 14px 14px',
+              padding: '34px 14px 14px',
               pointerEvents: 'none',
               background: dark
-                ? 'linear-gradient(to top, rgba(16,13,10,0.96) 58%, rgba(16,13,10,0))'
-                : 'linear-gradient(to top, rgba(250,248,245,0.96) 58%, rgba(250,248,245,0))'
+                ? 'linear-gradient(to top, rgba(16,13,10,1) 68%, rgba(16,13,10,0))'
+                : 'linear-gradient(to top, rgba(250,248,245,1) 68%, rgba(250,248,245,0))'
             }}
           >
-            <div style={{ maxWidth: 780, margin: '0 auto', pointerEvents: 'auto' }}>
+            <div style={{ maxWidth: 820, margin: '0 auto', pointerEvents: 'auto' }}>
               {attachedFileName && (
                 <div
                   style={{
