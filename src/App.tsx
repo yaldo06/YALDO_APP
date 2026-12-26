@@ -210,6 +210,10 @@ function App() {
   }, []);
 
   useEffect(() => {
+    stopSpeech();
+  }, [section]);
+
+  useEffect(() => {
     if (messages.length === 0) return;
     const title =
       messages.find((m) => m.role === 'user')?.content.slice(0, 42) ||
@@ -524,14 +528,18 @@ function App() {
           <div
             style={{
               position: 'fixed',
-              top: 'max(12px, env(safe-area-inset-top))',
-              left: 14,
-              right: 14,
+              top: 0,
+              left: 0,
+              right: 0,
               zIndex: 20,
+              padding: 'max(12px, env(safe-area-inset-top)) 14px 18px',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              pointerEvents: 'none'
+              pointerEvents: 'none',
+              background: dark
+                ? 'linear-gradient(to bottom, rgba(16,13,10,0.94) 55%, rgba(16,13,10,0))'
+                : 'linear-gradient(to bottom, rgba(250,248,245,0.94) 55%, rgba(250,248,245,0))'
             }}
           >
             <button
@@ -564,7 +572,7 @@ function App() {
             overflowY: 'auto',
             overflowX: 'hidden',
             WebkitOverflowScrolling: 'touch',
-            paddingTop: 74,
+            paddingTop: 76,
             paddingBottom: 28,
             paddingLeft: 'clamp(12px, 3vw, 28px)',
             paddingRight: 'clamp(12px, 3vw, 28px)'
