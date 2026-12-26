@@ -68,55 +68,88 @@ async function fetchWithTimeout(
 async function callGroq(
   messages: ChatMessage[],
   env: Env
-): Promise<{ ok: boolean; status: number; reply?: string }> {
+): Promise<{ ok: boolean; status: number; reply?: string; detail?: string }> {
   if (!env.GROQ_API_KEY) {
-    return { ok: false, status: 501 };
+    return { ok: false, status: 501, detail: "GROQ_API_KEY absent" };
   }
 
-  const res = await fetchWithTimeout(
-    "https://api.groq.com/openai/v1/chat/completions",
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.GROQ_API_KEY}`,
-        "Content-Type": "application/json",
+  const configuredModel = (env.GROQ_MODEL || "").trim();
+  const candidates = [
+    configuredModel,
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+  ].filter((m, i, arr) => Boolean(m) && arr.indexOf(m) === i);
+
+  let lastStatus = 502;
+  let lastDetail = "Erreur Groq";
+
+  for (const model of candidates) {
+    const res = await fetchWithTimeout(
+      "https://api.groq.com/openai/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.GROQ_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: 0.5,
+          max_tokens: 1200,
+        }),
       },
-      body: JSON.stringify({
-        model: (env.GROQ_MODEL || "").trim() || "llama-3.3-70b-versatile",
-        messages,
-        temperature: 0.5,
-        max_tokens: 1200,
-      }),
-    },
-    8500
-  );
+      8500
+    );
 
-  if (!res.ok) {
-    return { ok: false, status: res.status };
+    if (res.ok) {
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const reply = data?.choices?.[0]?.message?.content?.trim();
+      if (reply) return { ok: true, status: 200, reply };
+    }
+
+    const rawErr = await res.text().catch(() => "");
+    lastStatus = res.status;
+    lastDetail = `${model}:${res.status}:${rawErr.slice(0, 120)}`;
+    if (res.status !== 404 && res.status !== 400) break;
   }
 
-  const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const reply = data?.choices?.[0]?.message?.content?.trim();
-  return reply ? { ok: true, status: 200, reply } : { ok: false, status: 502 };
+  return { ok: false, status: lastStatus, detail: lastDetail };
 }
 
 async function callWorkersAI(
   messages: ChatMessage[],
   env: Env
-): Promise<{ ok: boolean; status: number; reply?: string }> {
+): Promise<{ ok: boolean; status: number; reply?: string; detail?: string }> {
   if (!env.AI) {
-    return { ok: false, status: 501 };
+    return { ok: false, status: 501, detail: "Binding AI absent" };
   }
 
-  const result = (await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
-    messages,
-    max_tokens: 1000,
-  })) as { response?: string };
+  const models = [
+    "@cf/meta/llama-3.1-8b-instruct",
+    "@cf/meta/llama-3.2-3b-instruct",
+    "@cf/mistral/mistral-7b-instruct-v0.1",
+  ];
 
-  const reply = result?.response?.trim();
-  return reply ? { ok: true, status: 200, reply } : { ok: false, status: 502 };
+  let lastDetail = "Workers AI échec";
+  for (const model of models) {
+    try {
+      const result = (await env.AI.run(model, {
+        messages,
+        max_tokens: 1000,
+      })) as { response?: string };
+
+      const reply = result?.response?.trim();
+      if (reply) return { ok: true, status: 200, reply };
+      lastDetail = `${model}:empty`;
+    } catch (err) {
+      lastDetail = `${model}:${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+
+  return { ok: false, status: 502, detail: lastDetail };
 }
 
 async function callOpenRouter(
@@ -202,7 +235,7 @@ export default {
         engine: "YALDO Turbo v1_1",
         creator: "YALDO CREATIVE STUDIO",
         status: "online",
-        version: "1.1.0",
+        version: "1.1.1",
         hasSupabaseUrl: Boolean(env.SUPABASE_URL),
         hasGroqKey: Boolean(env.GROQ_API_KEY),
         hasWorkersAI: Boolean(env.AI),
@@ -266,7 +299,7 @@ export default {
             reply: g.reply,
           });
         }
-        debug.push({ provider: "groq", status: g.status });
+        debug.push({ provider: "groq", status: g.status, detail: g.detail });
       } catch (err) {
         debug.push({
           provider: "groq",
@@ -285,7 +318,11 @@ export default {
             reply: cf.reply,
           });
         }
-        debug.push({ provider: "workers-ai", status: cf.status });
+        debug.push({
+          provider: "workers-ai",
+          status: cf.status,
+          detail: cf.detail,
+        });
       } catch (err) {
         debug.push({
           provider: "workers-ai",
@@ -309,12 +346,13 @@ export default {
         detail: or.error,
       });
 
+      const firstDetail = debug.find((d) => d.detail)?.detail || "";
       return jsonResponse(
         {
           success: false,
           error: `${or.error} | ${debug
             .map((d) => `${d.provider}:${d.status}`)
-            .join(", ")}`,
+            .join(", ")}${firstDetail ? ` — ${firstDetail}` : ""}`,
           debug,
         },
         or.status
