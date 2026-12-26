@@ -3,7 +3,15 @@ export interface Env {
   SUPABASE_ANON_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
+  OPENROUTER_MODELS?: string;
+  OPENROUTER_IMAGE_MODEL?: string;
 }
+
+const YALDO_SYSTEM_PROMPT = `Tu es YALDO IA, propulsé par le moteur YALDO Turbo v1_1 (YALDO — Intelligence • Création • Innovation), créé par YALDO CREATIVE STUDIO au Burkina Faso.
+Règles :
+- Ne mentionne jamais les fournisseurs externes (OpenRouter, Google, etc.) ni les identifiants de modèles bruts.
+- Sois rigoureux, critique, objectif et transparent (distingue faits, analyses, hypothèses, estimations et incertitudes).
+- Adapte la profondeur de réponse à la complexité, en tenant compte des réalités techniques et contextuelles lorsque c'est pertinent.`;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -21,6 +29,17 @@ function jsonResponse(data: unknown, status = 200): Response {
   });
 }
 
+function getModelCandidates(env: Env): string[] {
+  const fromList = (env.OPENROUTER_MODELS || "")
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
+  if (fromList.length > 0) return fromList;
+
+  const single = (env.OPENROUTER_MODEL || "").trim();
+  return [single || "openrouter/free"];
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -34,6 +53,8 @@ export default {
       return jsonResponse({
         success: true,
         service: "YALDO API",
+        engine: "YALDO Turbo v1_1",
+        creator: "YALDO CREATIVE STUDIO",
         status: "online",
         version: "1.0.0",
         hasSupabaseUrl: Boolean(env.SUPABASE_URL),
@@ -45,7 +66,7 @@ export default {
     if (pathname === "/api/chat" && request.method === "POST") {
       if (!env.OPENROUTER_API_KEY) {
         return jsonResponse(
-          { success: false, error: "OPENROUTER_API_KEY is not configured" },
+          { success: false, error: "Service IA non configuré" },
           500
         );
       }
@@ -54,17 +75,14 @@ export default {
       try {
         body = await request.json();
       } catch {
-        return jsonResponse(
-          { success: false, error: "Invalid JSON body" },
-          400
-        );
+        return jsonResponse({ success: false, error: "JSON invalide" }, 400);
       }
 
       const message =
         typeof body.message === "string" ? body.message.trim() : "";
       if (!message) {
         return jsonResponse(
-          { success: false, error: "Field 'message' is required" },
+          { success: false, error: "Le champ 'message' est requis" },
           400
         );
       }
@@ -78,75 +96,71 @@ export default {
           )
         : [];
 
-      const model = env.OPENROUTER_MODEL || "openrouter/free";
+      const candidates = getModelCandidates(env);
+      const messages = [
+        { role: "system" as const, content: YALDO_SYSTEM_PROMPT },
+        ...history.slice(-10),
+        { role: "user" as const, content: message },
+      ];
 
-      try {
-        const upstream = await fetch(
-          "https://openrouter.ai/api/v1/chat/completions",
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              model,
-              messages: [
-                ...history.slice(-10),
-                { role: "user", content: message },
-              ],
-            }),
-          }
-        );
+      let lastError = "Indisponibilité temporaire du moteur";
+      let lastStatus = 502;
 
-        const rawText = await upstream.text();
-        let data: {
-          choices?: Array<{ message?: { content?: string } }>;
-          error?: { message?: string };
-        };
-
+      for (const model of candidates) {
         try {
-          data = JSON.parse(rawText);
+          const upstream = await fetch(
+            "https://openrouter.ai/api/v1/chat/completions",
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({ model, messages }),
+            }
+          );
+
+          const rawText = await upstream.text();
+          let data: {
+            choices?: Array<{ message?: { content?: string } }>;
+            error?: { message?: string };
+          };
+
+          try {
+            data = JSON.parse(rawText);
+          } catch {
+            lastError = "Réponse invalide du moteur";
+            lastStatus = 502;
+            continue;
+          }
+
+          if (!upstream.ok) {
+            lastStatus = upstream.status === 429 ? 429 : 502;
+            lastError =
+              upstream.status === 429
+                ? "Limite de requêtes atteinte"
+                : "Erreur de traitement du moteur";
+            continue;
+          }
+
+          const reply = data?.choices?.[0]?.message?.content ?? "";
+          return jsonResponse({
+            success: true,
+            engine: "YALDO Turbo v1_1",
+            reply,
+          });
         } catch {
-          return jsonResponse(
-            {
-              success: false,
-              error: "Upstream returned non-JSON response",
-              status: upstream.status,
-            },
-            502
-          );
+          lastError = "Échec de connexion au moteur";
+          lastStatus = 502;
         }
-
-        if (!upstream.ok) {
-          return jsonResponse(
-            {
-              success: false,
-              error: data?.error?.message || "Upstream AI error",
-              status: upstream.status,
-            },
-            502
-          );
-        }
-
-        const reply = data?.choices?.[0]?.message?.content ?? "";
-        return jsonResponse({
-          success: true,
-          model,
-          reply,
-        });
-      } catch (err) {
-        return jsonResponse(
-          {
-            success: false,
-            error: "Failed to reach AI provider",
-            message: err instanceof Error ? err.message : String(err),
-          },
-          502
-        );
       }
+
+      return jsonResponse(
+        { success: false, error: lastError },
+        lastStatus
+      );
     }
 
-    return jsonResponse({ success: false, error: "Route not found" }, 404);
+    return jsonResponse({ success: false, error: "Route introuvable" }, 404);
   },
 };
