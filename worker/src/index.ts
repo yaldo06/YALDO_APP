@@ -1,6 +1,11 @@
 export interface Env {
+  AI?: {
+    run: (model: string, input: Record<string, unknown>) => Promise<unknown>;
+  };
   SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
+  GROQ_API_KEY?: string;
+  GROQ_MODEL?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
   OPENROUTER_MODELS?: string;
@@ -9,14 +14,20 @@ export interface Env {
 
 const YALDO_SYSTEM_PROMPT = `Tu es YALDO IA, propulsé par le moteur YALDO Turbo v1_1 (YALDO — Intelligence • Création • Innovation), créé par YALDO CREATIVE STUDIO au Burkina Faso.
 Règles :
-- Ne mentionne jamais les fournisseurs externes (OpenRouter, Google, etc.) ni les identifiants de modèles bruts.
+- Ne mentionne jamais les fournisseurs externes (OpenRouter, Groq, Cloudflare, Google, etc.) ni les identifiants de modèles bruts.
 - Sois rigoureux, critique, objectif et transparent (distingue faits, analyses, hypothèses, estimations et incertitudes).
-- Adapte la profondeur de réponse à la complexité, en tenant compte des réalités techniques et contextuelles lorsque c'est pertinent.`;
+- Adapte la profondeur de réponse à la complexité, en tenant compte des réalités techniques et contextuelles lorsque c'est pertinent.
+- Structure proprement en Markdown sans coller de "--" devant les titres.`;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
+};
+
+type ChatMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
 };
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -29,7 +40,7 @@ function jsonResponse(data: unknown, status = 200): Response {
   });
 }
 
-function getModelCandidates(env: Env): string[] {
+function getOpenRouterCandidates(env: Env): string[] {
   const fromList = (env.OPENROUTER_MODELS || "")
     .split(",")
     .map((m) => m.trim())
@@ -38,6 +49,141 @@ function getModelCandidates(env: Env): string[] {
 
   const single = (env.OPENROUTER_MODEL || "").trim();
   return [single || "openrouter/free"];
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 8500
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callGroq(
+  messages: ChatMessage[],
+  env: Env
+): Promise<{ ok: boolean; status: number; reply?: string }> {
+  if (!env.GROQ_API_KEY) {
+    return { ok: false, status: 501 };
+  }
+
+  const res = await fetchWithTimeout(
+    "https://api.groq.com/openai/v1/chat/completions",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.GROQ_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: (env.GROQ_MODEL || "").trim() || "llama-3.3-70b-versatile",
+        messages,
+        temperature: 0.5,
+        max_tokens: 1200,
+      }),
+    },
+    8500
+  );
+
+  if (!res.ok) {
+    return { ok: false, status: res.status };
+  }
+
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const reply = data?.choices?.[0]?.message?.content?.trim();
+  return reply ? { ok: true, status: 200, reply } : { ok: false, status: 502 };
+}
+
+async function callWorkersAI(
+  messages: ChatMessage[],
+  env: Env
+): Promise<{ ok: boolean; status: number; reply?: string }> {
+  if (!env.AI) {
+    return { ok: false, status: 501 };
+  }
+
+  const result = (await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+    messages,
+    max_tokens: 1000,
+  })) as { response?: string };
+
+  const reply = result?.response?.trim();
+  return reply ? { ok: true, status: 200, reply } : { ok: false, status: 502 };
+}
+
+async function callOpenRouter(
+  messages: ChatMessage[],
+  env: Env
+): Promise<{ ok: boolean; status: number; reply?: string; error: string }> {
+  if (!env.OPENROUTER_API_KEY) {
+    return {
+      ok: false,
+      status: 501,
+      error: "Service de secours non configuré",
+    };
+  }
+
+  const candidates = getOpenRouterCandidates(env);
+  let lastError = "Indisponibilité temporaire du moteur";
+  let lastStatus = 502;
+
+  for (const model of candidates) {
+    try {
+      const upstream = await fetchWithTimeout(
+        "https://openrouter.ai/api/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ model, messages }),
+        },
+        9000
+      );
+
+      const rawText = await upstream.text();
+      let data: {
+        choices?: Array<{ message?: { content?: string } }>;
+        error?: { message?: string };
+      };
+
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        lastError = "Réponse invalide du moteur";
+        lastStatus = 502;
+        continue;
+      }
+
+      if (!upstream.ok) {
+        lastStatus = upstream.status === 429 ? 429 : 502;
+        lastError =
+          upstream.status === 429
+            ? "Limite de requêtes atteinte"
+            : "Erreur de traitement du moteur";
+        continue;
+      }
+
+      const reply = data?.choices?.[0]?.message?.content?.trim();
+      if (reply) {
+        return { ok: true, status: 200, reply, error: "" };
+      }
+    } catch {
+      lastError = "Échec de connexion au moteur";
+      lastStatus = 502;
+    }
+  }
+
+  return { ok: false, status: lastStatus, error: lastError };
 }
 
 export default {
@@ -56,15 +202,17 @@ export default {
         engine: "YALDO Turbo v1_1",
         creator: "YALDO CREATIVE STUDIO",
         status: "online",
-        version: "1.0.0",
+        version: "1.1.0",
         hasSupabaseUrl: Boolean(env.SUPABASE_URL),
+        hasGroqKey: Boolean(env.GROQ_API_KEY),
+        hasWorkersAI: Boolean(env.AI),
         hasOpenRouterKey: Boolean(env.OPENROUTER_API_KEY),
         timestamp: new Date().toISOString(),
       });
     }
 
     if (pathname === "/api/chat" && request.method === "POST") {
-      if (!env.OPENROUTER_API_KEY) {
+      if (!env.GROQ_API_KEY && !env.AI && !env.OPENROUTER_API_KEY) {
         return jsonResponse(
           { success: false, error: "Service IA non configuré" },
           500
@@ -96,69 +244,51 @@ export default {
           )
         : [];
 
-      const candidates = getModelCandidates(env);
-      const messages = [
-        { role: "system" as const, content: YALDO_SYSTEM_PROMPT },
-        ...history.slice(-10),
-        { role: "user" as const, content: message },
+      const messages: ChatMessage[] = [
+        { role: "system", content: YALDO_SYSTEM_PROMPT },
+        ...history.slice(-8),
+        { role: "user", content: message },
       ];
 
-      let lastError = "Indisponibilité temporaire du moteur";
-      let lastStatus = 502;
-
-      for (const model of candidates) {
-        try {
-          const upstream = await fetch(
-            "https://openrouter.ai/api/v1/chat/completions",
-            {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({ model, messages }),
-            }
-          );
-
-          const rawText = await upstream.text();
-          let data: {
-            choices?: Array<{ message?: { content?: string } }>;
-            error?: { message?: string };
-          };
-
-          try {
-            data = JSON.parse(rawText);
-          } catch {
-            lastError = "Réponse invalide du moteur";
-            lastStatus = 502;
-            continue;
-          }
-
-          if (!upstream.ok) {
-            lastStatus = upstream.status === 429 ? 429 : 502;
-            lastError =
-              upstream.status === 429
-                ? "Limite de requêtes atteinte"
-                : "Erreur de traitement du moteur";
-            continue;
-          }
-
-          const reply = data?.choices?.[0]?.message?.content ?? "";
+      // 1. Groq (priorité vitesse)
+      try {
+        const g = await callGroq(messages, env);
+        if (g.ok && g.reply) {
           return jsonResponse({
             success: true,
             engine: "YALDO Turbo v1_1",
-            reply,
+            reply: g.reply,
           });
-        } catch {
-          lastError = "Échec de connexion au moteur";
-          lastStatus = 502;
         }
+      } catch {
+        // Timeout ou erreur réseau -> bascule Workers AI
       }
 
-      return jsonResponse(
-        { success: false, error: lastError },
-        lastStatus
-      );
+      // 2. Cloudflare Workers AI (secours local)
+      try {
+        const cf = await callWorkersAI(messages, env);
+        if (cf.ok && cf.reply) {
+          return jsonResponse({
+            success: true,
+            engine: "YALDO Turbo v1_1",
+            reply: cf.reply,
+          });
+        }
+      } catch {
+        // Bascule OpenRouter
+      }
+
+      // 3. OpenRouter (dernier recours)
+      const or = await callOpenRouter(messages, env);
+      if (or.ok && or.reply) {
+        return jsonResponse({
+          success: true,
+          engine: "YALDO Turbo v1_1",
+          reply: or.reply,
+        });
+      }
+
+      return jsonResponse({ success: false, error: or.error }, or.status);
     }
 
     return jsonResponse({ success: false, error: "Route introuvable" }, 404);
