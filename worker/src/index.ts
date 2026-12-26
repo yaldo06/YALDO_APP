@@ -30,17 +30,15 @@ type ChatMessage = {
   content: string;
 };
 
-type ProviderDiag = {
+type ProviderResult = {
   ok: boolean;
-  status: number | string;
-  model?: string;
-  replyPreview?: string;
-  rawPreview?: string;
+  status: number;
+  reply?: string;
   detail?: string;
 };
 
 function jsonResponse(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data, null, 2), {
+  return new Response(JSON.stringify(data), {
     status,
     headers: {
       ...corsHeaders,
@@ -88,7 +86,7 @@ function extractWorkersReply(result: unknown): string {
   return "";
 }
 
-async function probeGroq(messages: ChatMessage[], env: Env): Promise<ProviderDiag> {
+async function callGroq(messages: ChatMessage[], env: Env): Promise<ProviderResult> {
   if (!env.GROQ_API_KEY) {
     return { ok: false, status: 501, detail: "GROQ_API_KEY absent" };
   }
@@ -101,7 +99,8 @@ async function probeGroq(messages: ChatMessage[], env: Env): Promise<ProviderDia
     "llama-3.3-70b-versatile",
   ].filter((m, i, arr) => Boolean(m) && arr.indexOf(m) === i);
 
-  const attempts: string[] = [];
+  let lastStatus = 502;
+  let lastDetail = "Erreur Groq";
 
   for (const model of candidates) {
     try {
@@ -117,7 +116,7 @@ async function probeGroq(messages: ChatMessage[], env: Env): Promise<ProviderDia
             model,
             messages,
             temperature: 0.5,
-            max_tokens: 400,
+            max_tokens: 1200,
           }),
         },
         8500
@@ -130,51 +129,32 @@ async function probeGroq(messages: ChatMessage[], env: Env): Promise<ProviderDia
             choices?: Array<{ message?: { content?: string } }>;
           };
           const reply = data?.choices?.[0]?.message?.content?.trim();
-          if (reply) {
-            return {
-              ok: true,
-              status: 200,
-              model,
-              replyPreview: reply.slice(0, 200),
-            };
-          }
+          if (reply) return { ok: true, status: 200, reply };
         } catch {
-          attempts.push(`${model}:200:non-json`);
+          lastStatus = 502;
+          lastDetail = `${model}:non-json`;
           continue;
         }
       }
 
-      attempts.push(`${model}:${res.status}:${rawText.slice(0, 160)}`);
-      if (res.status === 401 || res.status === 403) {
-        return {
-          ok: false,
-          status: res.status,
-          model,
-          detail: attempts.join(" | "),
-        };
-      }
+      lastStatus = res.status;
+      lastDetail = `${model}:${res.status}`;
+      if (res.status === 401 || res.status === 403) break;
     } catch (err) {
-      attempts.push(`${model}:err:${err instanceof Error ? err.message : String(err)}`);
+      lastStatus = 502;
+      lastDetail = err instanceof Error ? err.message : String(err);
     }
   }
 
-  return {
-    ok: false,
-    status: 404,
-    detail: attempts.join(" | "),
-  };
+  return { ok: false, status: lastStatus, detail: lastDetail };
 }
 
-async function probeWorkersAI(
+async function callWorkersAI(
   messages: ChatMessage[],
   env: Env
-): Promise<ProviderDiag> {
+): Promise<ProviderResult> {
   if (!env.AI || typeof env.AI.run !== "function") {
-    return {
-      ok: false,
-      status: 501,
-      detail: "Binding env.AI absent ou invalide (vérifier wrangler.jsonc / déploiement)",
-    };
+    return { ok: false, status: 501, detail: "Binding AI absent" };
   }
 
   const models = [
@@ -183,48 +163,36 @@ async function probeWorkersAI(
     "@cf/mistral/mistral-7b-instruct-v0.1",
   ];
 
-  const attempts: string[] = [];
+  let lastDetail = "Workers AI échec";
 
   for (const model of models) {
     try {
       const result = await env.AI.run(model, {
         messages,
-        max_tokens: 300,
+        max_tokens: 1000,
       });
       const reply = extractWorkersReply(result);
-      if (reply) {
-        return {
-          ok: true,
-          status: 200,
-          model,
-          replyPreview: reply.slice(0, 200),
-        };
-      }
-      attempts.push(`${model}:empty:${JSON.stringify(result).slice(0, 180)}`);
+      if (reply) return { ok: true, status: 200, reply };
+      lastDetail = `${model}:empty`;
     } catch (err) {
-      const e = err as { message?: string; name?: string; stack?: string };
-      const msg = e?.message || String(err);
-      attempts.push(`${model}:throw:${e?.name || "Error"}:${msg.slice(0, 220)}`);
+      lastDetail = `${model}:${err instanceof Error ? err.message : String(err)}`;
     }
   }
 
-  return {
-    ok: false,
-    status: 502,
-    detail: attempts.join(" | "),
-  };
+  return { ok: false, status: 502, detail: lastDetail };
 }
 
-async function probeOpenRouter(
+async function callOpenRouter(
   messages: ChatMessage[],
   env: Env
-): Promise<ProviderDiag> {
+): Promise<ProviderResult> {
   if (!env.OPENROUTER_API_KEY) {
-    return { ok: false, status: 501, detail: "OPENROUTER_API_KEY absent" };
+    return { ok: false, status: 501, detail: "Service de secours non configuré" };
   }
 
   const candidates = getOpenRouterCandidates(env);
-  const attempts: string[] = [];
+  let lastStatus = 502;
+  let lastDetail = "Indisponibilité temporaire du moteur";
 
   for (const model of candidates) {
     try {
@@ -236,7 +204,7 @@ async function probeOpenRouter(
             Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ model, messages, max_tokens: 300 }),
+          body: JSON.stringify({ model, messages, max_tokens: 1200 }),
         },
         9000
       );
@@ -248,31 +216,26 @@ async function probeOpenRouter(
             choices?: Array<{ message?: { content?: string } }>;
           };
           const reply = data?.choices?.[0]?.message?.content?.trim();
-          if (reply) {
-            return {
-              ok: true,
-              status: 200,
-              model,
-              replyPreview: reply.slice(0, 200),
-            };
-          }
+          if (reply) return { ok: true, status: 200, reply };
         } catch {
-          attempts.push(`${model}:200:non-json`);
+          lastStatus = 502;
+          lastDetail = "Réponse invalide du moteur";
           continue;
         }
       }
 
-      attempts.push(`${model}:${res.status}:${rawText.slice(0, 160)}`);
-    } catch (err) {
-      attempts.push(`${model}:err:${err instanceof Error ? err.message : String(err)}`);
+      lastStatus = res.status === 429 ? 429 : 502;
+      lastDetail =
+        res.status === 429
+          ? "Limite de requêtes atteinte"
+          : "Erreur de traitement du moteur";
+    } catch {
+      lastStatus = 502;
+      lastDetail = "Échec de connexion au moteur";
     }
   }
 
-  return {
-    ok: false,
-    status: 429,
-    detail: attempts.join(" | "),
-  };
+  return { ok: false, status: lastStatus, detail: lastDetail };
 }
 
 export default {
@@ -291,31 +254,12 @@ export default {
         engine: "YALDO Turbo v1_1",
         creator: "YALDO CREATIVE STUDIO",
         status: "online",
-        version: "1.1.2-diag",
+        version: "1.2.0",
         hasSupabaseUrl: Boolean(env.SUPABASE_URL),
         hasGroqKey: Boolean(env.GROQ_API_KEY),
-        groqModelEnv: env.GROQ_MODEL ? "(set)" : "(unset)",
         hasWorkersAI: Boolean(env.AI),
         hasOpenRouterKey: Boolean(env.OPENROUTER_API_KEY),
         timestamp: new Date().toISOString(),
-      });
-    }
-
-    if (pathname === "/api/debug-ai" && request.method === "GET") {
-      const testMessages: ChatMessage[] = [
-        { role: "user", content: "Réponds uniquement OK." },
-      ];
-
-      const [groq, workersAi, openrouter] = await Promise.all([
-        probeGroq(testMessages, env),
-        probeWorkersAI(testMessages, env),
-        probeOpenRouter(testMessages, env),
-      ]);
-
-      return jsonResponse({
-        success: true,
-        timestamp: new Date().toISOString(),
-        providers: { groq, workersAi, openrouter },
       });
     }
 
@@ -358,53 +302,39 @@ export default {
         { role: "user", content: message },
       ];
 
-      const groq = await probeGroq(messages, env);
-      if (groq.ok && groq.replyPreview) {
+      const groq = await callGroq(messages, env);
+      if (groq.ok && groq.reply) {
         return jsonResponse({
           success: true,
           engine: "YALDO Turbo v1_1",
-          provider: "groq",
-          reply: groq.replyPreview,
+          reply: groq.reply,
         });
       }
 
-      const cf = await probeWorkersAI(messages, env);
-      if (cf.ok && cf.replyPreview) {
+      const cf = await callWorkersAI(messages, env);
+      if (cf.ok && cf.reply) {
         return jsonResponse({
           success: true,
           engine: "YALDO Turbo v1_1",
-          provider: "workers-ai",
-          reply: cf.replyPreview,
+          reply: cf.reply,
         });
       }
 
-      const or = await probeOpenRouter(messages, env);
-      if (or.ok && or.replyPreview) {
+      const or = await callOpenRouter(messages, env);
+      if (or.ok && or.reply) {
         return jsonResponse({
           success: true,
           engine: "YALDO Turbo v1_1",
-          provider: "openrouter",
-          reply: or.replyPreview,
+          reply: or.reply,
         });
       }
-
-      const debug = [
-        { provider: "groq", ...groq },
-        { provider: "workers-ai", ...cf },
-        { provider: "openrouter", ...or },
-      ];
-
-      const summary = debug
-        .map((d) => `${d.provider}:${d.status} (${d.detail || ""})`)
-        .join(" || ");
 
       return jsonResponse(
         {
           success: false,
-          error: `Limite de requêtes atteinte | ${summary}`,
-          debug,
+          error: `${or.detail || "Indisponibilité temporaire du moteur"} | groq:${groq.status}, workers-ai:${cf.status}, openrouter:${or.status}`,
         },
-        typeof or.status === "number" ? or.status : 502
+        or.status
       );
     }
 
