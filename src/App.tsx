@@ -16,7 +16,7 @@ import {
   ChevronDown,
   Loader2
 } from 'lucide-react';
-import { sendChatMessage, type ChatMessage } from './services/yaldoApi';
+import { sendChatMessage, type ChatMessage } from '../services/yaldoApi';
 
 type Section = 'Accueil' | 'Historique' | 'Fichiers' | 'Outils' | 'Paramètres';
 
