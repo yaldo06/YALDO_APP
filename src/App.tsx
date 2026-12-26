@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
-  Menu,
   Plus,
   Search,
   MessageSquare,
@@ -20,7 +19,8 @@ import {
   Volume2,
   VolumeX,
   Copy,
-  Check
+  Check,
+  RotateCcw
 } from 'lucide-react';
 import {
   sendChatMessage,
@@ -52,6 +52,50 @@ const TOOL_ITEMS: Array<{
   { mode: 'documents', label: 'Documents', starter: 'Structure un document sur ', icon: FolderOpen },
   { mode: 'ingenierie', label: 'Ingénierie', starter: "Analyse l'architecture de ", icon: Wrench }
 ];
+
+function MenuHalfBarIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <line
+        x1="2.5"
+        y1="6"
+        x2="15.5"
+        y2="6"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+      <line
+        x1="2.5"
+        y1="12"
+        x2="10.5"
+        y2="12"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function NewChatMarkIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M3.2 5.2A2.2 2.2 0 0 1 5.4 3h7.2a2.2 2.2 0 0 1 2.2 2.2v5.4a2.2 2.2 0 0 1-2.2 2.2H8.4l-3.1 2.3v-2.3H5.4a2.2 2.2 0 0 1-2.2-2.2V5.2Z"
+        stroke="currentColor"
+        strokeWidth="1.65"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9 5.6v4.6M6.7 7.9h4.6"
+        stroke="currentColor"
+        strokeWidth="1.65"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 
 function createId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -151,10 +195,14 @@ function App() {
     window.speechSynthesis.speak(utterance);
   }
 
-  function handleCopyMessage(idx: number, text: string) {
-    navigator.clipboard?.writeText(text);
-    setCopiedIdx(idx);
-    setTimeout(() => setCopiedIdx(null), 1500);
+  async function handleCopyMessage(idx: number, text: string) {
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(null), 1500);
+    } catch {
+      setError('Impossible de copier dans le presse-papiers.');
+    }
   }
 
   useEffect(() => {
@@ -237,37 +285,21 @@ function App() {
     setLoading(false);
   }
 
-  async function submitCurrentMessage() {
-    const rawText = message.trim();
-    if (!rawText || loading) return;
-
+  async function runPrompt(promptText: string, baseHistory: ChatMessage[]) {
     stopSpeech();
-    const fullPrompt = attachedFileName
-      ? `${rawText}\n\n[Fichier joint : ${attachedFileName}]`
-      : rawText;
-
-    const nextHistory: ChatMessage[] = [
-      ...messages,
-      { role: 'user', content: fullPrompt }
-    ];
-
-    setMessages(nextHistory);
-    setMessage('');
-    setAttachedFileName(null);
     setError(null);
     setLoading(true);
-    if (textareaRef.current) textareaRef.current.style.height = 'auto';
 
     const controller = new AbortController();
     abortRef.current = controller;
 
     try {
-      const { reply, images } = await sendChatMessage(fullPrompt, messages, {
+      const { reply, images } = await sendChatMessage(promptText, baseHistory, {
         mode: activeMode,
         signal: controller.signal
       });
       setMessages([
-        ...nextHistory,
+        ...baseHistory,
         {
           role: 'assistant',
           content: reply || 'Aucune réponse reçue du moteur YALDO.',
@@ -290,6 +322,41 @@ function App() {
     }
   }
 
+  async function handleRegenerate() {
+    if (loading || messages.length === 0) return;
+    const lastUserIdx = [...messages]
+      .map((m, i) => ({ m, i }))
+      .reverse()
+      .find((entry) => entry.m.role === 'user')?.i;
+
+    if (lastUserIdx === undefined) return;
+    const promptText = messages[lastUserIdx].content;
+    const historyBeforeReply = messages.slice(0, lastUserIdx + 1);
+    setMessages(historyBeforeReply);
+    await runPrompt(promptText, historyBeforeReply.slice(0, -1));
+  }
+
+  async function submitCurrentMessage() {
+    const rawText = message.trim();
+    if (!rawText || loading) return;
+
+    const fullPrompt = attachedFileName
+      ? `${rawText}\n\n[Fichier joint : ${attachedFileName}]`
+      : rawText;
+
+    const nextHistory: ChatMessage[] = [
+      ...messages,
+      { role: 'user', content: fullPrompt }
+    ];
+
+    setMessages(nextHistory);
+    setMessage('');
+    setAttachedFileName(null);
+    if (textareaRef.current) textareaRef.current.style.height = 'auto';
+
+    await runPrompt(fullPrompt, nextHistory);
+  }
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     void submitCurrentMessage();
@@ -307,9 +374,10 @@ function App() {
   const floatingPillStyle = {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 7,
+    justifyContent: 'center',
+    width: 38,
     height: 38,
-    padding: '0 13px',
+    padding: 0,
     borderRadius: 999,
     border: '1px solid rgba(196, 154, 108, 0.34)',
     backdropFilter: 'blur(14px)',
@@ -317,10 +385,13 @@ function App() {
     background: dark ? 'rgba(28, 22, 17, 0.88)' : 'rgba(255, 255, 255, 0.9)',
     color: dark ? '#f4ece1' : '#1b1612',
     boxShadow: '0 8px 24px rgba(0, 0, 0, 0.32)',
-    cursor: 'pointer',
-    fontSize: 13,
-    fontWeight: 600
+    cursor: 'pointer'
   } as const;
+
+  const lastAssistantIdx = [...messages]
+    .map((m, i) => ({ m, i }))
+    .reverse()
+    .find((entry) => entry.m.role === 'assistant')?.i;
 
   return (
     <main
@@ -469,8 +540,7 @@ function App() {
               aria-label="Ouvrir le menu"
               style={{ ...floatingPillStyle, pointerEvents: 'auto' }}
             >
-              <Menu size={18} />
-              <span>Menu</span>
+              <MenuHalfBarIcon />
             </button>
 
             <button
@@ -479,8 +549,7 @@ function App() {
               aria-label="Nouveau chat"
               style={{ ...floatingPillStyle, pointerEvents: 'auto' }}
             >
-              <Plus size={18} />
-              <span>Nouveau chat</span>
+              <NewChatMarkIcon />
             </button>
           </div>
         )}
@@ -518,6 +587,42 @@ function App() {
                     Réfléchissez, explorez, apprenez et construisez.
                     Quel sera votre prochain projet ?
                   </p>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'center',
+                      gap: 8,
+                      marginTop: 18
+                    }}
+                  >
+                    {TOOL_ITEMS.map(({ mode, label, starter, icon: Icon }) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => selectTool(mode, starter)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '7px 12px',
+                          borderRadius: 999,
+                          border: '1px solid rgba(196, 154, 108, 0.28)',
+                          background:
+                            activeMode === mode
+                              ? 'rgba(196, 154, 108, 0.22)'
+                              : 'rgba(255, 255, 255, 0.03)',
+                          color: 'inherit',
+                          fontSize: 12.5,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Icon size={14} />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 <div
@@ -608,7 +713,7 @@ function App() {
 
                           <button
                             type="button"
-                            onClick={() => handleCopyMessage(idx, item.content)}
+                            onClick={() => void handleCopyMessage(idx, item.content)}
                             aria-label="Copier la réponse"
                             style={{
                               display: 'inline-flex',
@@ -639,6 +744,30 @@ function App() {
                               </>
                             )}
                           </button>
+
+                          {idx === lastAssistantIdx && !loading && (
+                            <button
+                              type="button"
+                              onClick={() => void handleRegenerate()}
+                              aria-label="Régénérer la réponse"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                                padding: '4px 9px',
+                                borderRadius: 999,
+                                border: '1px solid rgba(196, 154, 108, 0.24)',
+                                background: 'transparent',
+                                color: 'inherit',
+                                fontSize: 12,
+                                opacity: 0.85,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              <RotateCcw size={13} />
+                              <span>Régénérer</span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     )
@@ -665,7 +794,6 @@ function App() {
                     </div>
                   )}
 
-                  {/* Espace de respiration réel pour que rien ne reste collé sous la pilule */}
                   <div style={{ height: 116, flexShrink: 0 }} />
                   <div ref={bottomRef} />
                 </div>
