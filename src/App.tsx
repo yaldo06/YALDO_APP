@@ -15,6 +15,7 @@ import {
   Sparkles,
   X,
   ChevronDown,
+  ArrowDown,
   Trash2,
   Volume2,
   VolumeX,
@@ -78,7 +79,7 @@ function stripMarkdownForSpeech(markdown: string): string {
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/#{1,4}\s+/g, '')
-    .replace(/^\s*--\s*$/gm, '')
+    .replace(/^\s*--+\s*$/gm, '')
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/\|/g, ' ')
     .replace(/^\s*[-*•]\s+/gm, '')
@@ -110,10 +111,12 @@ function App() {
   const [attachedFileName, setAttachedFileName] = useState<string | null>(null);
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [showScrollDown, setShowScrollDown] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   function stopSpeech() {
@@ -187,11 +190,18 @@ function App() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
+  function handleScroll() {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollDown(distanceFromBottom > 160);
+  }
+
   function resizeComposer() {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 108)}px`;
   }
 
   function selectTool(mode: ToolMode, starter?: string) {
@@ -304,7 +314,7 @@ function App() {
     border: '1px solid rgba(196, 154, 108, 0.34)',
     backdropFilter: 'blur(14px)',
     WebkitBackdropFilter: 'blur(14px)',
-    background: dark ? 'rgba(28, 22, 17, 0.84)' : 'rgba(255, 255, 255, 0.86)',
+    background: dark ? 'rgba(28, 22, 17, 0.88)' : 'rgba(255, 255, 255, 0.9)',
     color: dark ? '#f4ece1' : '#1b1612',
     boxShadow: '0 8px 24px rgba(0, 0, 0, 0.32)',
     cursor: 'pointer',
@@ -435,6 +445,7 @@ function App() {
           flexDirection: 'column',
           height: '100dvh',
           minHeight: 0,
+          width: '100%',
           overflow: 'hidden'
         }}
       >
@@ -442,7 +453,7 @@ function App() {
           <div
             style={{
               position: 'fixed',
-              top: 12,
+              top: 'max(12px, env(safe-area-inset-top))',
               left: 14,
               right: 14,
               zIndex: 20,
@@ -475,16 +486,19 @@ function App() {
         )}
 
         <div
+          ref={scrollRef}
+          onScroll={handleScroll}
           className="main-content"
           style={{
             flex: 1,
             minHeight: 0,
             overflowY: 'auto',
+            overflowX: 'hidden',
             WebkitOverflowScrolling: 'touch',
-            paddingTop: 72,
-            paddingBottom: 150,
-            paddingLeft: 'clamp(12px, 3vw, 24px)',
-            paddingRight: 'clamp(12px, 3vw, 24px)'
+            paddingTop: 74,
+            paddingBottom: 28,
+            paddingLeft: 'clamp(12px, 3vw, 28px)',
+            paddingRight: 'clamp(12px, 3vw, 28px)'
           }}
         >
           {section === 'Accueil' && (
@@ -510,6 +524,7 @@ function App() {
                   style={{
                     width: '100%',
                     maxWidth: 820,
+                    minWidth: 0,
                     margin: '0 auto',
                     display: 'flex',
                     flexDirection: 'column',
@@ -649,6 +664,9 @@ function App() {
                       {error}
                     </div>
                   )}
+
+                  {/* Espace de respiration réel pour que rien ne reste collé sous la pilule */}
+                  <div style={{ height: 116, flexShrink: 0 }} />
                   <div ref={bottomRef} />
                 </div>
               )}
@@ -750,47 +768,102 @@ function App() {
               left: 0,
               right: 0,
               bottom: 0,
-              zIndex: 5,
-              padding: '34px 14px 14px',
+              zIndex: 15,
+              padding: '22px 14px max(14px, env(safe-area-inset-bottom))',
               pointerEvents: 'none',
               background: dark
-                ? 'linear-gradient(to top, rgba(16,13,10,1) 68%, rgba(16,13,10,0))'
-                : 'linear-gradient(to top, rgba(250,248,245,1) 68%, rgba(250,248,245,0))'
+                ? 'linear-gradient(to top, rgba(16,13,10,0.98) 62%, rgba(16,13,10,0))'
+                : 'linear-gradient(to top, rgba(250,248,245,0.98) 62%, rgba(250,248,245,0))'
             }}
           >
             <div style={{ maxWidth: 820, margin: '0 auto', pointerEvents: 'auto' }}>
-              {attachedFileName && (
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontSize: 12,
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    marginBottom: 6,
-                    backdropFilter: 'blur(12px)',
-                    background: 'rgba(196, 154, 108, 0.24)',
-                    border: '1px solid rgba(196, 154, 108, 0.35)'
-                  }}
-                >
-                  <span>{attachedFileName}</span>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  marginBottom: 6,
+                  minHeight: 24
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  {activeMode !== 'chat' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveMode('chat')}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        border: '1px solid rgba(196, 154, 108, 0.35)',
+                        borderRadius: 999,
+                        padding: '3px 9px',
+                        fontSize: 11,
+                        background: 'rgba(196, 154, 108, 0.18)',
+                        color: 'inherit',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span>{activeToolMeta?.label}</span>
+                      <X size={11} />
+                    </button>
+                  )}
+
+                  {attachedFileName && (
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: 12,
+                        padding: '3px 10px',
+                        borderRadius: 999,
+                        background: 'rgba(196, 154, 108, 0.24)',
+                        border: '1px solid rgba(196, 154, 108, 0.35)'
+                      }}
+                    >
+                      <span>{attachedFileName}</span>
+                      <button
+                        type="button"
+                        onClick={() => setAttachedFileName(null)}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'inherit',
+                          cursor: 'pointer',
+                          padding: 0
+                        }}
+                        aria-label="Retirer le fichier"
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {showScrollDown && (
                   <button
                     type="button"
-                    onClick={() => setAttachedFileName(null)}
+                    onClick={() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                    aria-label="Aller en bas"
                     style={{
-                      background: 'transparent',
-                      border: 'none',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: 30,
+                      height: 30,
+                      borderRadius: '50%',
+                      border: '1px solid rgba(196, 154, 108, 0.35)',
+                      background: dark ? 'rgba(28, 22, 17, 0.92)' : 'rgba(255, 255, 255, 0.92)',
                       color: 'inherit',
-                      cursor: 'pointer',
-                      padding: 0
+                      cursor: 'pointer'
                     }}
-                    aria-label="Retirer le fichier"
                   >
-                    <X size={12} />
+                    <ArrowDown size={15} />
                   </button>
-                </div>
-              )}
+                )}
+              </div>
 
               <form
                 onSubmit={handleSubmit}
@@ -798,6 +871,8 @@ function App() {
                   display: 'flex',
                   alignItems: 'flex-end',
                   gap: 8,
+                  width: '100%',
+                  minWidth: 0,
                   padding: '6px 8px 6px 10px',
                   borderRadius: 26,
                   backdropFilter: 'blur(16px)',
@@ -805,8 +880,8 @@ function App() {
                   border: '1px solid rgba(196, 154, 108, 0.38)',
                   boxShadow: '0 10px 30px rgba(0, 0, 0, 0.38)',
                   background: dark
-                    ? 'rgba(28, 22, 17, 0.92)'
-                    : 'rgba(255, 255, 255, 0.92)'
+                    ? 'rgba(28, 22, 17, 0.94)'
+                    : 'rgba(255, 255, 255, 0.94)'
                 }}
               >
                 <input
@@ -847,14 +922,11 @@ function App() {
                     resizeComposer();
                   }}
                   onKeyDown={handleComposerKeyDown}
-                  placeholder={
-                    activeMode === 'chat'
-                      ? 'Demander à YALDO...'
-                      : `${activeToolMeta?.label} • Demander à YALDO...`
-                  }
+                  placeholder="Demander à YALDO..."
                   rows={1}
                   style={{
                     flex: 1,
+                    minWidth: 0,
                     border: 'none',
                     outline: 'none',
                     background: 'transparent',
@@ -862,29 +934,10 @@ function App() {
                     resize: 'none',
                     fontSize: 15,
                     lineHeight: 1.38,
-                    padding: '6px 2px',
-                    maxHeight: 120
+                    padding: '6px 4px',
+                    maxHeight: 108
                   }}
                 />
-
-                {activeMode !== 'chat' && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveMode('chat')}
-                    style={{
-                      border: '1px solid rgba(196, 154, 108, 0.35)',
-                      borderRadius: 999,
-                      padding: '4px 8px',
-                      fontSize: 11,
-                      background: 'rgba(196, 154, 108, 0.16)',
-                      color: 'inherit',
-                      cursor: 'pointer',
-                      flexShrink: 0
-                    }}
-                  >
-                    {activeToolMeta?.label} ×
-                  </button>
-                )}
 
                 {loading ? (
                   <button
