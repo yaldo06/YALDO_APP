@@ -213,6 +213,16 @@ export function RichMessage({
     if (joined) blocks.push({ type: 'text', text: joined });
   }
 
+  async function handleCopyCode(idx: number, code: string) {
+    try {
+      await navigator.clipboard?.writeText(code);
+      setCopiedBlock(idx);
+      setTimeout(() => setCopiedBlock(null), 1500);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
       {blocks.map((block, idx) => {
@@ -239,7 +249,7 @@ export function RichMessage({
             <div
               key={idx}
               style={{
-                borderRadius: 10,
+                borderRadius: 12,
                 overflow: 'hidden',
                 border: '1px solid rgba(196, 154, 108, 0.25)',
                 background: 'rgba(0,0,0,0.35)',
@@ -252,18 +262,14 @@ export function RichMessage({
                   alignItems: 'center',
                   padding: '6px 10px',
                   fontSize: 11,
-                  opacity: 0.75,
+                  opacity: 0.78,
                   borderBottom: '1px solid rgba(255,255,255,0.08)',
                 }}
               >
                 <span>{block.lang || 'code'}</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(block.code);
-                    setCopiedBlock(idx);
-                    setTimeout(() => setCopiedBlock(null), 1500);
-                  }}
+                  onClick={() => void handleCopyCode(idx, block.code)}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -276,7 +282,7 @@ export function RichMessage({
                   }}
                 >
                   {copiedBlock === idx ? <Check size="{13}"/> : <Copy size="{13}"/>}
-                  {copiedBlock === idx ? 'Copié' : 'Copier'}
+                  <span>{copiedBlock === idx ? 'Copié' : 'Copier'}</span>
                 </button>
               </div>
               <pre
@@ -284,7 +290,9 @@ export function RichMessage({
                   margin: 0,
                   padding: 12,
                   overflowX: 'auto',
+                  WebkitOverflowScrolling: 'touch',
                   fontSize: 13,
+                  lineHeight: 1.5,
                 }}
               >
                 <code>{block.code}</code>
