@@ -293,22 +293,25 @@ function App() {
 
   const activeToolMeta = TOOL_ITEMS.find((t) => t.mode === activeMode);
 
-  const floatingPillStyle = {
+  const floatingIconButtonStyle = {
+    width: 42,
+    height: 42,
+    padding: 0,
+    borderRadius: 15,
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 7,
-    height: 38,
-    padding: '0 13px',
-    borderRadius: 999,
-    border: '1px solid rgba(196, 154, 108, 0.34)',
-    backdropFilter: 'blur(14px)',
-    WebkitBackdropFilter: 'blur(14px)',
-    background: dark ? 'rgba(28, 22, 17, 0.84)' : 'rgba(255, 255, 255, 0.86)',
-    color: dark ? '#f4ece1' : '#1b1612',
-    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.32)',
-    cursor: 'pointer',
-    fontSize: 13,
-    fontWeight: 600
+    justifyContent: 'center',
+    border: '1px solid rgba(226, 186, 140, 0.34)',
+    backdropFilter: 'blur(16px)',
+    WebkitBackdropFilter: 'blur(16px)',
+    background: dark
+      ? 'linear-gradient(145deg, rgba(36, 28, 21, 0.88), rgba(20, 16, 12, 0.82))'
+      : 'linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(242, 236, 227, 0.86))',
+    color: dark ? '#f3e5d3' : '#1b1612',
+    boxShadow: dark
+      ? '0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 226, 188, 0.14)'
+      : '0 10px 24px rgba(0, 0, 0, 0.12)',
+    cursor: 'pointer'
   } as const;
 
   return (
@@ -439,7 +442,7 @@ function App() {
           overflow: 'hidden'
         }}
       >
-        {/* Deux pilules flottantes aux extrémités (remplace la barre du haut) */}
+        {/* Deux boutons flottants : trois traits à gauche, + sobre à droite */}
         {!menuOpen && (
           <div
             style={{
@@ -458,20 +461,25 @@ function App() {
               type="button"
               onClick={() => setMenuOpen(true)}
               aria-label="Ouvrir le menu"
-              style={{ ...floatingPillStyle, pointerEvents: 'auto' }}
+              style={{ ...floatingIconButtonStyle, pointerEvents: 'auto' }}
             >
-              <Menu size={18} />
-              <span>Menu</span>
+              <Menu size={19} strokeWidth={1.9} />
             </button>
 
             <button
               type="button"
               onClick={handleNewChat}
               aria-label="Nouveau chat"
-              style={{ ...floatingPillStyle, pointerEvents: 'auto' }}
+              title="Nouveau chat"
+              style={{
+                ...floatingIconButtonStyle,
+                pointerEvents: 'auto',
+                background: dark
+                  ? 'linear-gradient(145deg, rgba(196, 154, 108, 0.24), rgba(28, 22, 17, 0.88))'
+                  : 'linear-gradient(145deg, rgba(196, 154, 108, 0.22), rgba(255, 255, 255, 0.92))'
+              }}
             >
-              <Plus size={18} />
-              <span>Nouveau chat</span>
+              <Plus size={19} strokeWidth={2} />
             </button>
           </div>
         )}
