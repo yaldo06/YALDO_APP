@@ -12,12 +12,28 @@ function isSafeHttpsUrl(url: string): boolean {
 
 function renderInline(text: string) {
   const tokenRegex =
-    /(<br\s*\/?>|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s)]+)/gi;
+    /(<br\s*\/?>|<\/?canvas>|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s)]+)/gi;
   const parts = text.split(tokenRegex).filter(Boolean);
 
   return parts.map((part, i) => {
     if (/^<br\s*\/?>$/i.test(part)) {
       return <br key={i} />;
+    }
+
+    if (/^<\/?canvas>$/i.test(part)) {
+      return (
+        <code
+          key={i}
+          style={{
+            padding: '1px 5px',
+            borderRadius: 5,
+            background: 'rgba(255,255,255,0.08)',
+            fontSize: '0.9em',
+          }}
+        >
+          {part}
+        </code>
+      );
     }
 
     const imgMatch = part.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
@@ -260,13 +276,16 @@ export function RichMessage({
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
+                  gap: 8,
                   padding: '6px 10px',
                   fontSize: 11,
-                  opacity: 0.78,
+                  opacity: 0.85,
                   borderBottom: '1px solid rgba(255,255,255,0.08)',
                 }}
               >
-                <span>{block.lang || 'code'}</span>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {block.lang || 'code'}
+                </span>
                 <button
                   type="button"
                   onClick={() => void handleCopyCode(idx, block.code)}
@@ -279,6 +298,8 @@ export function RichMessage({
                     border: 'none',
                     cursor: 'pointer',
                     fontSize: 11,
+                    flexShrink: 0,
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   {copiedBlock === idx ? <Check size="{13}"/> : <Copy size="{13}"/>}
