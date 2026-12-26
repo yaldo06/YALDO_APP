@@ -128,9 +128,15 @@ export function RichMessage({
 }) {
   const [copiedBlock, setCopiedBlock] = useState<number | null>(null);
 
-  const lines = content.split('\n');
+  const normalized = content
+    .replace(/^\s*--\s*$/gm, '')
+    .replace(/\s+--\s+(?=#{1,4}\s)/g, '\n\n')
+    .replace(/\n{3,}/g, '\n\n');
+
+  const lines = normalized.split('\n');
   const blocks: Array<
     | { type: 'code'; code: string; lang: string }
+    | { type: 'heading'; level: number; text: string }
     | { type: 'table'; headers: string[]; body: string[][] }
     | { type: 'list'; items: string[] }
     | { type: 'text'; text: string }
@@ -149,6 +155,17 @@ export function RichMessage({
         i++;
       }
       blocks.push({ type: 'code', code: codeLines.join('\n'), lang });
+      i++;
+      continue;
+    }
+
+    const headingMatch = line.trim().match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      blocks.push({
+        type: 'heading',
+        level: headingMatch[1].length,
+        text: headingMatch[2].trim(),
+      });
       i++;
       continue;
     }
@@ -181,6 +198,7 @@ export function RichMessage({
     while (
       i < lines.length &&
       !lines[i].trim().startsWith('```') &&
+      !/^(#{1,4})\s+/.test(lines[i].trim()) &&
       !/^\s*[-*•]\s+/.test(lines[i]) &&
       !(lines[i].includes('|') && i + 1 < lines.length && lines[i + 1].includes('|'))
     ) {
@@ -194,6 +212,24 @@ export function RichMessage({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {blocks.map((block, idx) => {
+        if (block.type === 'heading') {
+          const size = block.level <= 2 ? 18 : 16;
+          return (
+            <div
+              key={idx}
+              style={{
+                fontWeight: 700,
+                fontSize: size,
+                lineHeight: 1.35,
+                marginTop: idx === 0 ? 0 : 6,
+                color: '#f2dec3',
+              }}
+            >
+              {renderInline(block.text)}
+            </div>
+          );
+        }
+
         if (block.type === 'code') {
           return (
             <div
@@ -330,22 +366,35 @@ export function RichMessage({
         );
       })}
 
-      {images
-        .filter((url) => isSafeHttpsUrl(url))
-        .map((url, idx) => (
-          <img
-            key={`img-${idx}`}
-            src={url}
-            alt={`Visuel YALDO ${idx + 1}`}
-            loading="lazy"
-            style={{
-              display: 'block',
-              maxWidth: '100%',
-              borderRadius: 12,
-              border: '1px solid rgba(196, 154, 108, 0.25)',
-            }}
-          />
-        ))}
+      {images.filter((url) => isSafeHttpsUrl(url)).length > 0 && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+            gap: 8,
+            marginTop: 4,
+          }}
+        >
+          {images
+            .filter((url) => isSafeHttpsUrl(url))
+            .map((url, idx) => (
+              <img
+                key={`img-${idx}`}
+                src={url}
+                alt={`Visuel YALDO ${idx + 1}`}
+                loading="lazy"
+                style={{
+                  display: 'block',
+                  width: '100%',
+                  maxHeight: 260,
+                  objectFit: 'cover',
+                  borderRadius: 12,
+                  border: '1px solid rgba(196, 154, 108, 0.25)',
+                }}
+              />
+            ))}
+        </div>
+      )}
     </div>
   );
 }
