@@ -39,38 +39,13 @@ const STORAGE_KEY = 'yaldo_conversations_v1';
 const TOOL_ITEMS: Array<{
   mode: ToolMode;
   label: string;
-  subtitle: string;
   starter: string;
   icon: typeof Search;
 }> = [
-  {
-    mode: 'recherche',
-    label: 'Recherche',
-    subtitle: 'Explorer le web',
-    starter: 'Compare en tableau les meilleures options pour ',
-    icon: Search
-  },
-  {
-    mode: 'creation',
-    label: 'Création',
-    subtitle: 'Images et idées',
-    starter: 'Propose un concept visuel et une image pour ',
-    icon: Sparkles
-  },
-  {
-    mode: 'documents',
-    label: 'Documents',
-    subtitle: 'Créer et organiser',
-    starter: 'Structure un document clair avec tableau récapitulatif sur ',
-    icon: FolderOpen
-  },
-  {
-    mode: 'ingenierie',
-    label: 'Ingénierie',
-    subtitle: 'Analyser et concevoir',
-    starter: "Analyse l'architecture et les compromis de ",
-    icon: Wrench
-  }
+  { mode: 'recherche', label: 'Recherche', starter: 'Compare en tableau ', icon: Search },
+  { mode: 'creation', label: 'Création', starter: 'Crée un concept visuel pour ', icon: Sparkles },
+  { mode: 'documents', label: 'Documents', starter: 'Structure un document sur ', icon: FolderOpen },
+  { mode: 'ingenierie', label: 'Ingénierie', starter: "Analyse l'architecture de ", icon: Wrench }
 ];
 
 function createId(): string {
@@ -152,7 +127,7 @@ function App() {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 210)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
   }
 
   function selectTool(mode: ToolMode, starter?: string) {
@@ -254,7 +229,10 @@ function App() {
   const activeToolMeta = TOOL_ITEMS.find((t) => t.mode === activeMode);
 
   return (
-    <main className={`yaldo ${dark ? 'dark' : 'light'}`}>
+    <main
+      className={`yaldo ${dark ? 'dark' : 'light'}`}
+      style={{ height: '100dvh', overflow: 'hidden' }}
+    >
       {menuOpen && (
         <button
           className="mobile-overlay"
@@ -285,7 +263,6 @@ function App() {
         </button>
 
         <div className="nav-label">ESPACE DE TRAVAIL</div>
-
         <nav className="navigation">
           <button
             className={`nav-item ${section === 'Accueil' && activeMode === 'chat' ? 'active' : ''}`}
@@ -298,7 +275,6 @@ function App() {
             <MessageSquare size={18} strokeWidth={1.8} />
             <span>Accueil</span>
           </button>
-
           <button
             className={`nav-item ${section === 'Historique' ? 'active' : ''}`}
             onClick={() => {
@@ -309,7 +285,6 @@ function App() {
             <Search size={18} strokeWidth={1.8} />
             <span>Historique</span>
           </button>
-
           <button
             className={`nav-item ${section === 'Fichiers' ? 'active' : ''}`}
             onClick={() => {
@@ -323,7 +298,6 @@ function App() {
         </nav>
 
         <div className="nav-label">OUTILS</div>
-
         <nav className="navigation">
           {TOOL_ITEMS.map(({ mode, label, starter, icon: Icon }) => (
             <button
@@ -360,8 +334,19 @@ function App() {
         </div>
       </aside>
 
-      <section className="workspace">
-        <header className="topbar">
+      <section
+        className="workspace"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          height: '100dvh',
+          overflow: 'hidden'
+        }}
+      >
+        <header
+          className="topbar"
+          style={{ position: 'sticky', top: 0, zIndex: 20, flexShrink: 0 }}
+        >
           <div className="topbar-left">
             <button
               className="icon-button menu-toggle"
@@ -392,25 +377,27 @@ function App() {
           </div>
         </header>
 
-        <div className="main-content">
+        <div
+          className="main-content"
+          style={{
+            flex: 1,
+            overflowY: 'auto',
+            paddingBottom: 16
+          }}
+        >
           {section === 'Accueil' && (
-            <div className="home-view">
+            <div className="home-view" style={{ minHeight: '100%' }}>
               {messages.length === 0 ? (
                 <div className="welcome-block">
                   <div className="welcome-emblem">
                     <Sparkles size={25} strokeWidth={1.4} />
                   </div>
-
-                  <div className="eyebrow">
-                    INTELLIGENCE • CRÉATION • INNOVATION
-                  </div>
-
+                  <div className="eyebrow">INTELLIGENCE • CRÉATION • INNOVATION</div>
                   <h1>
                     Les idées prennent
                     <br />
                     <span>une nouvelle dimension.</span>
                   </h1>
-
                   <p>
                     Réfléchissez, explorez, apprenez et construisez.
                     Quel sera votre prochain projet ?
@@ -421,7 +408,7 @@ function App() {
                   style={{
                     width: '100%',
                     maxWidth: 780,
-                    margin: '0 auto 24px',
+                    margin: '0 auto',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 14
@@ -467,15 +454,7 @@ function App() {
 
                   {loading && (
                     <div style={{ alignSelf: 'flex-start' }}>
-                      <ThinkingDots
-                        label={
-                          activeMode === 'creation'
-                            ? 'YALDO prépare la création'
-                            : activeMode === 'recherche'
-                              ? 'YALDO compare les sources'
-                              : 'YALDO réfléchit'
-                        }
-                      />
+                      <ThinkingDots />
                     </div>
                   )}
 
@@ -494,143 +473,6 @@ function App() {
                     </div>
                   )}
                   <div ref={bottomRef} />
-                </div>
-              )}
-
-              <div className="conversation-area">
-                <div className="conversation-heading">
-                  <span>VOTRE ESPACE DE CONVERSATION</span>
-                  <span className="private-label">
-                    {activeToolMeta ? `Outil : ${activeToolMeta.label}` : 'Espace personnel'}
-                  </span>
-                </div>
-
-                <form className="composer" onSubmit={handleSubmit}>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      setAttachedFileName(f ? f.name : null);
-                    }}
-                  />
-
-                  <textarea
-                    ref={textareaRef}
-                    value={message}
-                    onChange={(event) => {
-                      setMessage(event.target.value);
-                      resizeComposer();
-                    }}
-                    onKeyDown={handleComposerKeyDown}
-                    placeholder="Posez une question, partagez une idée, décrivez un projet..."
-                    rows={1}
-                  />
-
-                  {attachedFileName && (
-                    <div
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        fontSize: 12,
-                        padding: '4px 10px',
-                        borderRadius: 8,
-                        marginBottom: 8,
-                        background: 'rgba(196, 154, 108, 0.16)'
-                      }}
-                    >
-                      <span>{attachedFileName}</span>
-                      <button
-                        type="button"
-                        onClick={() => setAttachedFileName(null)}
-                        style={{
-                          background: 'transparent',
-                          border: 'none',
-                          color: 'inherit',
-                          cursor: 'pointer',
-                          padding: 0
-                        }}
-                        aria-label="Retirer le fichier"
-                      >
-                        <X size={13} />
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="composer-bottom">
-                    <div className="composer-tools">
-                      <button
-                        type="button"
-                        className="composer-tool"
-                        onClick={() => fileInputRef.current?.click()}
-                      >
-                        <Paperclip size={17} />
-                        <span>Joindre</span>
-                      </button>
-
-                      {activeMode !== 'chat' && (
-                        <button
-                          type="button"
-                          className="composer-tool"
-                          onClick={() => setActiveMode('chat')}
-                        >
-                          <X size={14} />
-                          <span>{activeToolMeta?.label}</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {loading ? (
-                      <button
-                        type="button"
-                        className="send-button"
-                        onClick={handleStop}
-                        aria-label="Arrêter la génération"
-                      >
-                        <Square size={16} />
-                      </button>
-                    ) : (
-                      <button
-                        type="submit"
-                        className="send-button"
-                        disabled={!message.trim()}
-                        aria-label="Envoyer le message"
-                      >
-                        <ArrowUp size={20} />
-                      </button>
-                    )}
-                  </div>
-                </form>
-
-                <div className="composer-note">
-                  Entrée pour envoyer • Maj+Entrée pour un saut de ligne • YALDO peut se tromper.
-                </div>
-              </div>
-
-              {messages.length === 0 && (
-                <div className="quick-access">
-                  <div className="quick-access-title">
-                    EXPLORER LES POSSIBILITÉS
-                  </div>
-                  <div className="quick-grid">
-                    {TOOL_ITEMS.map(({ mode, label, subtitle, starter, icon: Icon }) => (
-                      <button
-                        key={mode}
-                        onClick={() => selectTool(mode, starter)}
-                        className="quick-item"
-                      >
-                        <span className="quick-icon">
-                          <Icon size={19} />
-                        </span>
-                        <span>
-                          <strong>{label}</strong>
-                          <small>{subtitle}</small>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
                 </div>
               )}
             </div>
@@ -723,10 +565,182 @@ function App() {
           )}
         </div>
 
-        <footer className="workspace-footer">
-          <span>YALDO</span>
-          <span>Intelligence • Création • Innovation</span>
-        </footer>
+        {section === 'Accueil' && (
+          <div
+            style={{
+              flexShrink: 0,
+              padding: '8px 14px 12px',
+              borderTop: '1px solid rgba(196, 154, 108, 0.14)',
+              background: 'inherit'
+            }}
+          >
+            {attachedFileName && (
+              <div
+                style={{
+                  maxWidth: 780,
+                  margin: '0 auto 6px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 12,
+                  padding: '3px 9px',
+                  borderRadius: 999,
+                  background: 'rgba(196, 154, 108, 0.16)'
+                }}
+              >
+                <span>{attachedFileName}</span>
+                <button
+                  type="button"
+                  onClick={() => setAttachedFileName(null)}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'inherit',
+                    cursor: 'pointer',
+                    padding: 0
+                  }}
+                  aria-label="Retirer le fichier"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            )}
+
+            <form
+              onSubmit={handleSubmit}
+              style={{
+                maxWidth: 780,
+                margin: '0 auto',
+                display: 'flex',
+                alignItems: 'flex-end',
+                gap: 8,
+                padding: '6px 8px 6px 10px',
+                borderRadius: 24,
+                border: '1px solid rgba(196, 154, 108, 0.35)',
+                background: dark ? 'rgba(28, 22, 17, 0.92)' : 'rgba(255,255,255,0.92)'
+              }}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  setAttachedFileName(f ? f.name : null);
+                }}
+              />
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Joindre un fichier"
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: 'rgba(196, 154, 108, 0.14)',
+                  color: 'inherit',
+                  display: 'grid',
+                  placeItems: 'center',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+              >
+                <Paperclip size={16} />
+              </button>
+
+              <textarea
+                ref={textareaRef}
+                value={message}
+                onChange={(event) => {
+                  setMessage(event.target.value);
+                  resizeComposer();
+                }}
+                onKeyDown={handleComposerKeyDown}
+                placeholder={
+                  activeMode === 'chat'
+                    ? 'Demander à YALDO...'
+                    : `${activeToolMeta?.label} • Demander à YALDO...`
+                }
+                rows={1}
+                style={{
+                  flex: 1,
+                  border: 'none',
+                  outline: 'none',
+                  background: 'transparent',
+                  color: 'inherit',
+                  resize: 'none',
+                  fontSize: 15,
+                  lineHeight: 1.4,
+                  padding: '6px 2px',
+                  maxHeight: 132
+                }}
+              />
+
+              {activeMode !== 'chat' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveMode('chat')}
+                  style={{
+                    border: '1px solid rgba(196, 154, 108, 0.35)',
+                    borderRadius: 999,
+                    padding: '4px 8px',
+                    fontSize: 11,
+                    background: 'rgba(196, 154, 108, 0.14)',
+                    color: 'inherit',
+                    cursor: 'pointer',
+                    flexShrink: 0
+                  }}
+                >
+                  {activeToolMeta?.label} ×
+                </button>
+              )}
+
+              {loading ? (
+                <button
+                  type="button"
+                  onClick={handleStop}
+                  aria-label="Arrêter"
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: '50%',
+                    border: 'none',
+                    background: '#c49a6c',
+                    color: '#14100c',
+                    display: 'grid',
+                    placeItems: 'center',
+                    cursor: 'pointer',
+                    flexShrink: 0
+                  }}
+                >
+                  <Square size={14} />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!message.trim()}
+                  aria-label="Envoyer"
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: '50%',
+                    border: 'none',
+                    background: message.trim() ? '#c49a6c' : 'rgba(196, 154, 108, 0.25)',
+                    color: '#14100c',
+                    display: 'grid',
+                    placeItems: 'center',
+                    cursor: message.trim() ? 'pointer' : 'not-allowed',
+                    flexShrink: 0
+                  }}
+                >
+                  <ArrowUp size={18} />
+                </button>
+              )}
+            </form>
+          </div>
+        )}
       </section>
     </main>
   );
