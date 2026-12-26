@@ -15,7 +15,9 @@ import {
   Sparkles,
   X,
   ChevronDown,
-  Trash2
+  Trash2,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import {
   sendChatMessage,
@@ -66,6 +68,19 @@ function loadConversations(): Conversation[] {
   }
 }
 
+function stripMarkdownForSpeech(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?```/g, ' bloc de code ')
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, ' illustration ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\|/g, ' ')
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function App() {
   const [dark, setDark] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -88,11 +103,48 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attachedFileName, setAttachedFileName] = useState<string | null>(null);
+  const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  function stopSpeech() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingIdx(null);
+  }
+
+  function toggleSpeak(idx: number, text: string) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setError('La lecture vocale nest pas supportée sur cet appareil.');
+      return;
+    }
+
+    if (speakingIdx === idx) {
+      stopSpeech();
+      return;
+    }
+
+    stopSpeech();
+    const cleaned = stripMarkdownForSpeech(text);
+    if (!cleaned) return;
+
+    const utterance = new SpeechSynthesisUtterance(cleaned);
+    utterance.lang = 'fr-FR';
+    utterance.rate = 1.02;
+    utterance.onend = () => setSpeakingIdx(null);
+    utterance.onerror = () => setSpeakingIdx(null);
+
+    setSpeakingIdx(idx);
+    window.speechSynthesis.speak(utterance);
+  }
+
+  useEffect(() => {
+    return () => stopSpeech();
+  }, []);
 
   useEffect(() => {
     if (messages.length === 0) return;
@@ -127,7 +179,7 @@ function App() {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
   }
 
   function selectTool(mode: ToolMode, starter?: string) {
@@ -144,6 +196,7 @@ function App() {
   }
 
   function handleNewChat() {
+    stopSpeech();
     abortRef.current?.abort();
     setActiveConvId(createId());
     setActiveMode('chat');
@@ -166,6 +219,7 @@ function App() {
     const rawText = message.trim();
     if (!rawText || loading) return;
 
+    stopSpeech();
     const fullPrompt = attachedFileName
       ? `${rawText}\n\n[Fichier joint : ${attachedFileName}]`
       : rawText;
@@ -337,6 +391,7 @@ function App() {
       <section
         className="workspace"
         style={{
+          position: 'relative',
           display: 'flex',
           flexDirection: 'column',
           height: '100dvh',
@@ -345,7 +400,16 @@ function App() {
       >
         <header
           className="topbar"
-          style={{ position: 'sticky', top: 0, zIndex: 20, flexShrink: 0 }}
+          style={{
+            position: 'sticky',
+            top: 0,
+            zIndex: 20,
+            flexShrink: 0,
+            backdropFilter: 'blur(12px)',
+            background: dark
+              ? 'linear-gradient(to bottom, rgba(16,13,10,0.92), rgba(16,13,10,0.72))'
+              : 'linear-gradient(to bottom, rgba(250,248,245,0.92), rgba(250,248,245,0.72))'
+          }}
         >
           <div className="topbar-left">
             <button
@@ -382,7 +446,7 @@ function App() {
           style={{
             flex: 1,
             overflowY: 'auto',
-            paddingBottom: 16
+            paddingBottom: 108
           }}
         >
           {section === 'Accueil' && (
@@ -411,46 +475,81 @@ function App() {
                     margin: '0 auto',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 14
+                    gap: 18
                   }}
                 >
-                  {messages.map((item, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        alignSelf:
-                          item.role === 'user' ? 'flex-end' : 'flex-start',
-                        maxWidth: item.role === 'user' ? '85%' : '96%',
-                        width: item.role === 'assistant' ? '100%' : 'auto',
-                        padding: '12px 16px',
-                        borderRadius: 14,
-                        background:
-                          item.role === 'user'
-                            ? 'rgba(196, 154, 108, 0.22)'
-                            : 'rgba(255, 255, 255, 0.05)',
-                        border: '1px solid rgba(196, 154, 108, 0.26)'
-                      }}
-                    >
+                  {messages.map((item, idx) =>
+                    item.role === 'user' ? (
                       <div
+                        key={idx}
                         style={{
-                          fontSize: 11,
-                          opacity: 0.7,
-                          marginBottom: 6,
-                          fontWeight: 600,
-                          letterSpacing: '0.06em'
+                          alignSelf: 'flex-end',
+                          maxWidth: '82%',
+                          padding: '9px 15px',
+                          borderRadius: 999,
+                          whiteSpace: 'pre-wrap',
+                          lineHeight: 1.45,
+                          fontSize: 15,
+                          background: dark
+                            ? 'rgba(196, 154, 108, 0.2)'
+                            : 'rgba(196, 154, 108, 0.18)',
+                          border: '1px solid rgba(196, 154, 108, 0.34)'
                         }}
                       >
-                        {item.role === 'user' ? 'VOUS' : 'YALDO'}
+                        {item.content}
                       </div>
-                      {item.role === 'user' ? (
-                        <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>
-                          {item.content}
-                        </div>
-                      ) : (
+                    ) : (
+                      <div
+                        key={idx}
+                        style={{
+                          alignSelf: 'flex-start',
+                          width: '100%',
+                          padding: '2px 2px 6px'
+                        }}
+                      >
                         <RichMessage content={item.content} images={item.images} />
-                      )}
-                    </div>
-                  ))}
+                        <div style={{ marginTop: 6, display: 'flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            onClick={() => toggleSpeak(idx, item.content)}
+                            aria-label={
+                              speakingIdx === idx
+                                ? 'Arrêter la lecture'
+                                : 'Lire à voix haute'
+                            }
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              padding: '4px 9px',
+                              borderRadius: 999,
+                              border: '1px solid rgba(196, 154, 108, 0.24)',
+                              background:
+                                speakingIdx === idx
+                                  ? 'rgba(196, 154, 108, 0.22)'
+                                  : 'transparent',
+                              color: 'inherit',
+                              fontSize: 12,
+                              opacity: 0.85,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {speakingIdx === idx ? (
+                              <>
+                                <VolumeX size={13} />
+                                <span>Arrêter</span>
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 size={13} />
+                                <span>Écouter</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  )}
 
                   {loading && (
                     <div style={{ alignSelf: 'flex-start' }}>
@@ -462,7 +561,7 @@ function App() {
                     <div
                       style={{
                         padding: '10px 14px',
-                        borderRadius: 10,
+                        borderRadius: 12,
                         background: 'rgba(220, 60, 60, 0.14)',
                         border: '1px solid rgba(220, 60, 60, 0.4)',
                         color: '#ff9b9b',
@@ -501,6 +600,7 @@ function App() {
                       <button
                         type="button"
                         onClick={() => {
+                          stopSpeech();
                           setActiveConvId(conv.id);
                           setActiveMode(conv.mode);
                           setMessages(conv.messages);
@@ -568,177 +668,188 @@ function App() {
         {section === 'Accueil' && (
           <div
             style={{
-              flexShrink: 0,
-              padding: '8px 14px 12px',
-              borderTop: '1px solid rgba(196, 154, 108, 0.14)',
-              background: 'inherit'
+              position: 'fixed',
+              left: 0,
+              right: 0,
+              bottom: 14,
+              zIndex: 25,
+              padding: '0 14px',
+              pointerEvents: 'none'
             }}
           >
-            {attachedFileName && (
-              <div
-                style={{
-                  maxWidth: 780,
-                  margin: '0 auto 6px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 12,
-                  padding: '3px 9px',
-                  borderRadius: 999,
-                  background: 'rgba(196, 154, 108, 0.16)'
-                }}
-              >
-                <span>{attachedFileName}</span>
-                <button
-                  type="button"
-                  onClick={() => setAttachedFileName(null)}
+            <div style={{ maxWidth: 780, margin: '0 auto', pointerEvents: 'auto' }}>
+              {attachedFileName && (
+                <div
                   style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'inherit',
-                    cursor: 'pointer',
-                    padding: 0
-                  }}
-                  aria-label="Retirer le fichier"
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            )}
-
-            <form
-              onSubmit={handleSubmit}
-              style={{
-                maxWidth: 780,
-                margin: '0 auto',
-                display: 'flex',
-                alignItems: 'flex-end',
-                gap: 8,
-                padding: '6px 8px 6px 10px',
-                borderRadius: 24,
-                border: '1px solid rgba(196, 154, 108, 0.35)',
-                background: dark ? 'rgba(28, 22, 17, 0.92)' : 'rgba(255,255,255,0.92)'
-              }}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  setAttachedFileName(f ? f.name : null);
-                }}
-              />
-
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                aria-label="Joindre un fichier"
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: '50%',
-                  border: 'none',
-                  background: 'rgba(196, 154, 108, 0.14)',
-                  color: 'inherit',
-                  display: 'grid',
-                  placeItems: 'center',
-                  cursor: 'pointer',
-                  flexShrink: 0
-                }}
-              >
-                <Paperclip size={16} />
-              </button>
-
-              <textarea
-                ref={textareaRef}
-                value={message}
-                onChange={(event) => {
-                  setMessage(event.target.value);
-                  resizeComposer();
-                }}
-                onKeyDown={handleComposerKeyDown}
-                placeholder={
-                  activeMode === 'chat'
-                    ? 'Demander à YALDO...'
-                    : `${activeToolMeta?.label} • Demander à YALDO...`
-                }
-                rows={1}
-                style={{
-                  flex: 1,
-                  border: 'none',
-                  outline: 'none',
-                  background: 'transparent',
-                  color: 'inherit',
-                  resize: 'none',
-                  fontSize: 15,
-                  lineHeight: 1.4,
-                  padding: '6px 2px',
-                  maxHeight: 132
-                }}
-              />
-
-              {activeMode !== 'chat' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveMode('chat')}
-                  style={{
-                    border: '1px solid rgba(196, 154, 108, 0.35)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 12,
+                    padding: '4px 10px',
                     borderRadius: 999,
-                    padding: '4px 8px',
-                    fontSize: 11,
-                    background: 'rgba(196, 154, 108, 0.14)',
-                    color: 'inherit',
-                    cursor: 'pointer',
-                    flexShrink: 0
+                    marginBottom: 6,
+                    backdropFilter: 'blur(12px)',
+                    background: 'rgba(196, 154, 108, 0.24)',
+                    border: '1px solid rgba(196, 154, 108, 0.35)'
                   }}
                 >
-                  {activeToolMeta?.label} ×
-                </button>
+                  <span>{attachedFileName}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAttachedFileName(null)}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'inherit',
+                      cursor: 'pointer',
+                      padding: 0
+                    }}
+                    aria-label="Retirer le fichier"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
               )}
 
-              {loading ? (
+              <form
+                onSubmit={handleSubmit}
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-end',
+                  gap: 8,
+                  padding: '6px 8px 6px 10px',
+                  borderRadius: 999,
+                  backdropFilter: 'blur(16px)',
+                  WebkitBackdropFilter: 'blur(16px)',
+                  border: '1px solid rgba(196, 154, 108, 0.38)',
+                  boxShadow: '0 10px 30px rgba(0, 0, 0, 0.38)',
+                  background: dark
+                    ? 'rgba(28, 22, 17, 0.84)'
+                    : 'rgba(255, 255, 255, 0.86)'
+                }}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    setAttachedFileName(f ? f.name : null);
+                  }}
+                />
+
                 <button
                   type="button"
-                  onClick={handleStop}
-                  aria-label="Arrêter"
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Joindre un fichier"
                   style={{
                     width: 34,
                     height: 34,
                     borderRadius: '50%',
                     border: 'none',
-                    background: '#c49a6c',
-                    color: '#14100c',
+                    background: 'rgba(196, 154, 108, 0.16)',
+                    color: 'inherit',
                     display: 'grid',
                     placeItems: 'center',
                     cursor: 'pointer',
                     flexShrink: 0
                   }}
                 >
-                  <Square size={14} />
+                  <Paperclip size={16} />
                 </button>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={!message.trim()}
-                  aria-label="Envoyer"
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: '50%',
-                    border: 'none',
-                    background: message.trim() ? '#c49a6c' : 'rgba(196, 154, 108, 0.25)',
-                    color: '#14100c',
-                    display: 'grid',
-                    placeItems: 'center',
-                    cursor: message.trim() ? 'pointer' : 'not-allowed',
-                    flexShrink: 0
+
+                <textarea
+                  ref={textareaRef}
+                  value={message}
+                  onChange={(event) => {
+                    setMessage(event.target.value);
+                    resizeComposer();
                   }}
-                >
-                  <ArrowUp size={18} />
-                </button>
-              )}
-            </form>
+                  onKeyDown={handleComposerKeyDown}
+                  placeholder={
+                    activeMode === 'chat'
+                      ? 'Demander à YALDO...'
+                      : `${activeToolMeta?.label} • Demander à YALDO...`
+                  }
+                  rows={1}
+                  style={{
+                    flex: 1,
+                    border: 'none',
+                    outline: 'none',
+                    background: 'transparent',
+                    color: 'inherit',
+                    resize: 'none',
+                    fontSize: 15,
+                    lineHeight: 1.38,
+                    padding: '6px 2px',
+                    maxHeight: 120
+                  }}
+                />
+
+                {activeMode !== 'chat' && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveMode('chat')}
+                    style={{
+                      border: '1px solid rgba(196, 154, 108, 0.35)',
+                      borderRadius: 999,
+                      padding: '4px 8px',
+                      fontSize: 11,
+                      background: 'rgba(196, 154, 108, 0.16)',
+                      color: 'inherit',
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                  >
+                    {activeToolMeta?.label} ×
+                  </button>
+                )}
+
+                {loading ? (
+                  <button
+                    type="button"
+                    onClick={handleStop}
+                    aria-label="Arrêter"
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: '50%',
+                      border: 'none',
+                      background: '#c49a6c',
+                      color: '#14100c',
+                      display: 'grid',
+                      placeItems: 'center',
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                  >
+                    <Square size={14} />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!message.trim()}
+                    aria-label="Envoyer"
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: '50%',
+                      border: 'none',
+                      background: message.trim()
+                        ? '#c49a6c'
+                        : 'rgba(196, 154, 108, 0.25)',
+                      color: '#14100c',
+                      display: 'grid',
+                      placeItems: 'center',
+                      cursor: message.trim() ? 'pointer' : 'not-allowed',
+                      flexShrink: 0
+                    }}
+                  >
+                    <ArrowUp size={18} />
+                  </button>
+                )}
+              </form>
+            </div>
           </div>
         )}
       </section>
