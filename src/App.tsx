@@ -1,5 +1,4 @@
-
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   Menu,
   Plus,
@@ -14,8 +13,10 @@ import {
   ArrowUp,
   Sparkles,
   X,
-  ChevronDown
+  ChevronDown,
+  Loader2
 } from 'lucide-react';
+import { sendChatMessage, type ChatMessage } from './services/yaldoApi';
 
 type Section = 'Accueil' | 'Historique' | 'Fichiers' | 'Outils' | 'Paramètres';
 
@@ -24,6 +25,9 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [section, setSection] = useState<Section>('Accueil');
   const [message, setMessage] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const navigation = [
     { name: 'Accueil' as Section, icon: MessageSquare },
@@ -31,6 +35,50 @@ function App() {
     { name: 'Fichiers' as Section, icon: FolderOpen },
     { name: 'Outils' as Section, icon: Wrench }
   ];
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const text = message.trim();
+    if (!text || loading) return;
+
+    const nextHistory: ChatMessage[] = [
+      ...messages,
+      { role: 'user', content: text }
+    ];
+
+    setMessages(nextHistory);
+    setMessage('');
+    setError(null);
+    setLoading(true);
+
+    try {
+      const { reply } = await sendChatMessage(text, messages);
+      setMessages([
+        ...nextHistory,
+        {
+          role: 'assistant',
+          content: reply || "Aucune réponse reçue du moteur YALDO."
+        }
+      ]);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de joindre le moteur YALDO.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleNewChat() {
+    setSection('Accueil');
+    setMessage('');
+    setMessages([]);
+    setError(null);
+    setLoading(false);
+    setMenuOpen(false);
+  }
 
   return (
     <main className={`yaldo ${dark ? 'dark' : 'light'}`}>
@@ -58,14 +106,7 @@ function App() {
           </button>
         </div>
 
-        <button
-          className="new-chat"
-          onClick={() => {
-            setSection('Accueil');
-            setMessage('');
-            setMenuOpen(false);
-          }}
-        >
+        <button className="new-chat" onClick={handleNewChat}>
           <Plus size={18} />
           Nouvelle conversation
         </button>
@@ -142,26 +183,105 @@ function App() {
         <div className="main-content">
           {section === 'Accueil' && (
             <div className="home-view">
-              <div className="welcome-block">
-                <div className="welcome-emblem">
-                  <Sparkles size={25} strokeWidth={1.4} />
+              {messages.length === 0 ? (
+                <div className="welcome-block">
+                  <div className="welcome-emblem">
+                    <Sparkles size={25} strokeWidth={1.4} />
+                  </div>
+
+                  <div className="eyebrow">
+                    INTELLIGENCE • CRÉATION • INNOVATION
+                  </div>
+
+                  <h1>
+                    Les idées prennent
+                    <br />
+                    <span>une nouvelle dimension.</span>
+                  </h1>
+
+                  <p>
+                    Réfléchissez, explorez, apprenez et construisez.
+                    Quel sera votre prochain projet ?
+                  </p>
                 </div>
+              ) : (
+                <div
+                  style={{
+                    width: '100%',
+                    maxWidth: 760,
+                    margin: '0 auto 24px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 14
+                  }}
+                >
+                  {messages.map((item, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        alignSelf:
+                          item.role === 'user' ? 'flex-end' : 'flex-start',
+                        maxWidth: '88%',
+                        padding: '12px 16px',
+                        borderRadius: 14,
+                        whiteSpace: 'pre-wrap',
+                        lineHeight: 1.55,
+                        background:
+                          item.role === 'user'
+                            ? 'rgba(196, 154, 108, 0.22)'
+                            : 'rgba(255, 255, 255, 0.06)',
+                        border: '1px solid rgba(196, 154, 108, 0.28)'
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontSize: 11,
+                          opacity: 0.7,
+                          marginBottom: 4,
+                          fontWeight: 600,
+                          letterSpacing: '0.06em'
+                        }}
+                      >
+                        {item.role === 'user' ? 'VOUS' : 'YALDO'}
+                      </div>
+                      <div>{item.content}</div>
+                    </div>
+                  ))}
 
-                <div className="eyebrow">
-                  INTELLIGENCE • CRÉATION • INNOVATION
+                  {loading && (
+                    <div
+                      style={{
+                        alignSelf: 'flex-start',
+                        padding: '10px 14px',
+                        borderRadius: 12,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        opacity: 0.85,
+                        border: '1px solid rgba(196, 154, 108, 0.2)'
+                      }}
+                    >
+                      <Loader2 size={16} />
+                      <span>YALDO réfléchit...</span>
+                    </div>
+                  )}
+
+                  {error && (
+                    <div
+                      style={{
+                        padding: '10px 14px',
+                        borderRadius: 10,
+                        background: 'rgba(220, 60, 60, 0.14)',
+                        border: '1px solid rgba(220, 60, 60, 0.4)',
+                        color: '#ff9b9b',
+                        fontSize: 14
+                      }}
+                    >
+                      {error}
+                    </div>
+                  )}
                 </div>
-
-                <h1>
-                  Les idées prennent
-                  <br />
-                  <span>une nouvelle dimension.</span>
-                </h1>
-
-                <p>
-                  Réfléchissez, explorez, apprenez et construisez.
-                  Quel sera votre prochain projet ?
-                </p>
-              </div>
+              )}
 
               <div className="conversation-area">
                 <div className="conversation-heading">
@@ -169,16 +289,7 @@ function App() {
                   <span className="private-label">Espace personnel</span>
                 </div>
 
-                <form
-                  className="composer"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (message.trim()) {
-                      alert('Le moteur de conversation sera connecté dans une prochaine étape.');
-                      setMessage('');
-                    }
-                  }}
-                >
+                <form className="composer" onSubmit={handleSubmit}>
                   <textarea
                     value={message}
                     onChange={(event) => setMessage(event.target.value)}
@@ -191,7 +302,11 @@ function App() {
                       <button
                         type="button"
                         className="composer-tool"
-                        onClick={() => alert('Le téléchargement de fichiers sera ajouté prochainement.')}
+                        onClick={() =>
+                          alert(
+                            'Le téléchargement de fichiers sera ajouté prochainement.'
+                          )
+                        }
                       >
                         <Paperclip size={17} />
                         <span>Joindre</span>
@@ -201,7 +316,7 @@ function App() {
                     <button
                       type="submit"
                       className="send-button"
-                      disabled={!message.trim()}
+                      disabled={!message.trim() || loading}
                       aria-label="Envoyer le message"
                     >
                       <ArrowUp size={20} />
@@ -214,30 +329,66 @@ function App() {
                 </div>
               </div>
 
-              <div className="quick-access">
-                <div className="quick-access-title">EXPLORER LES POSSIBILITÉS</div>
-                <div className="quick-grid">
-                  <button onClick={() => setSection('Outils')} className="quick-item">
-                    <span className="quick-icon"><Search size={19} /></span>
-                    <span><strong>Recherche</strong><small>Explorer le web</small></span>
-                  </button>
+              {messages.length === 0 && (
+                <div className="quick-access">
+                  <div className="quick-access-title">
+                    EXPLORER LES POSSIBILITÉS
+                  </div>
+                  <div className="quick-grid">
+                    <button
+                      onClick={() => setSection('Outils')}
+                      className="quick-item"
+                    >
+                      <span className="quick-icon">
+                        <Search size={19} />
+                      </span>
+                      <span>
+                        <strong>Recherche</strong>
+                        <small>Explorer le web</small>
+                      </span>
+                    </button>
 
-                  <button onClick={() => setSection('Outils')} className="quick-item">
-                    <span className="quick-icon"><Sparkles size={19} /></span>
-                    <span><strong>Création</strong><small>Images et idées</small></span>
-                  </button>
+                    <button
+                      onClick={() => setSection('Outils')}
+                      className="quick-item"
+                    >
+                      <span className="quick-icon">
+                        <Sparkles size={19} />
+                      </span>
+                      <span>
+                        <strong>Création</strong>
+                        <small>Images et idées</small>
+                      </span>
+                    </button>
 
-                  <button onClick={() => setSection('Fichiers')} className="quick-item">
-                    <span className="quick-icon"><FolderOpen size={19} /></span>
-                    <span><strong>Documents</strong><small>Créer et organiser</small></span>
-                  </button>
+                    <button
+                      onClick={() => setSection('Fichiers')}
+                      className="quick-item"
+                    >
+                      <span className="quick-icon">
+                        <FolderOpen size={19} />
+                      </span>
+                      <span>
+                        <strong>Documents</strong>
+                        <small>Créer et organiser</small>
+                      </span>
+                    </button>
 
-                  <button onClick={() => setSection('Outils')} className="quick-item">
-                    <span className="quick-icon"><Wrench size={19} /></span>
-                    <span><strong>Ingénierie</strong><small>Analyser et concevoir</small></span>
-                  </button>
+                    <button
+                      onClick={() => setSection('Outils')}
+                      className="quick-item"
+                    >
+                      <span className="quick-icon">
+                        <Wrench size={19} />
+                      </span>
+                      <span>
+                        <strong>Ingénierie</strong>
+                        <small>Analyser et concevoir</small>
+                      </span>
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
