@@ -12,10 +12,14 @@ function isSafeHttpsUrl(url: string): boolean {
 
 function renderInline(text: string) {
   const tokenRegex =
-    /(!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s)]+)/g;
+    /(<br\s*\/?>|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s)]+)/gi;
   const parts = text.split(tokenRegex).filter(Boolean);
 
   return parts.map((part, i) => {
+    if (/^<br\s*\/?>$/i.test(part)) {
+      return <br key={i} />;
+    }
+
     const imgMatch = part.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
     if (imgMatch && isSafeHttpsUrl(imgMatch[2])) {
       return (
@@ -210,7 +214,7 @@ export function RichMessage({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
       {blocks.map((block, idx) => {
         if (block.type === 'heading') {
           const size = block.level <= 2 ? 18 : 16;
@@ -291,13 +295,24 @@ export function RichMessage({
 
         if (block.type === 'table') {
           return (
-            <div key={idx} style={{ overflowX: 'auto', borderRadius: 10 }}>
+            <div
+              key={idx}
+              style={{
+                width: '100%',
+                overflowX: 'auto',
+                WebkitOverflowScrolling: 'touch',
+                borderRadius: 12,
+                border: '1px solid rgba(196, 154, 108, 0.28)',
+                background: 'rgba(255,255,255,0.02)',
+              }}
+            >
               <table
                 style={{
-                  width: '100%',
+                  width: 'max-content',
+                  minWidth: '100%',
                   borderCollapse: 'collapse',
-                  fontSize: 13,
-                  border: '1px solid rgba(196, 154, 108, 0.25)',
+                  fontSize: 13.5,
+                  lineHeight: 1.5,
                 }}
               >
                 <thead>
@@ -307,9 +322,14 @@ export function RichMessage({
                         key={hIdx}
                         style={{
                           textAlign: 'left',
-                          padding: '8px 10px',
+                          padding: '10px 12px',
+                          minWidth: hIdx === 0 ? 150 : 190,
+                          maxWidth: 280,
+                          fontWeight: 700,
+                          color: '#f2dec3',
                           background: 'rgba(196, 154, 108, 0.16)',
-                          borderBottom: '1px solid rgba(196, 154, 108, 0.28)',
+                          borderBottom: '1px solid rgba(196, 154, 108, 0.3)',
+                          verticalAlign: 'top',
                         }}
                       >
                         {renderInline(h)}
@@ -319,14 +339,25 @@ export function RichMessage({
                 </thead>
                 <tbody>
                   {block.body.map((row, rIdx) => (
-                    <tr key={rIdx}>
+                    <tr
+                      key={rIdx}
+                      style={{
+                        background:
+                          rIdx % 2 === 1 ? 'rgba(255,255,255,0.025)' : 'transparent',
+                      }}
+                    >
                       {row.map((cell, cIdx) => (
                         <td
                           key={cIdx}
                           style={{
-                            padding: '8px 10px',
+                            padding: '10px 12px',
+                            minWidth: cIdx === 0 ? 150 : 190,
+                            maxWidth: 280,
+                            fontWeight: cIdx === 0 ? 600 : 400,
                             borderTop: '1px solid rgba(255,255,255,0.08)',
                             verticalAlign: 'top',
+                            overflowWrap: 'break-word',
+                            wordBreak: 'normal',
                           }}
                         >
                           {renderInline(cell)}
