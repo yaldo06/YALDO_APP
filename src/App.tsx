@@ -68,10 +68,17 @@ const TOOL_ITEMS: Array<{
     mode: 'ingenierie',
     label: 'Ingénierie',
     subtitle: 'Analyser et concevoir',
-    starter: 'Analyse l’architecture et les compromis de ',
+    starter: "Analyse l'architecture et les compromis de ",
     icon: Wrench
   }
 ];
+
+function createId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 function loadConversations(): Conversation[] {
   try {
@@ -95,7 +102,7 @@ function App() {
   );
   const [activeConvId, setActiveConvId] = useState<string>(() => {
     const existing = loadConversations();
-    return existing[0]?.id ?? crypto.randomUUID();
+    return existing[0]?.id ?? createId();
   });
 
   const [message, setMessage] = useState('');
@@ -163,7 +170,7 @@ function App() {
 
   function handleNewChat() {
     abortRef.current?.abort();
-    setActiveConvId(crypto.randomUUID());
+    setActiveConvId(createId());
     setActiveMode('chat');
     setSection('Accueil');
     setMessage('');
@@ -630,4 +637,99 @@ function App() {
           )}
 
           {section === 'Historique' && (
-            <div style={{ width: '
+            <div style={{ width: '100%', maxWidth: 760, margin: '0 auto' }}>
+              <h2 style={{ marginBottom: 14 }}>Historique local</h2>
+              {conversations.length === 0 ? (
+                <p style={{ opacity: 0.75 }}>Aucune conversation enregistrée.</p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {conversations.map((conv) => (
+                    <div
+                      key={conv.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '12px 14px',
+                        borderRadius: 12,
+                        border: '1px solid rgba(196, 154, 108, 0.25)',
+                        background: 'rgba(255,255,255,0.04)'
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveConvId(conv.id);
+                          setActiveMode(conv.mode);
+                          setMessages(conv.messages);
+                          setSection('Accueil');
+                        }}
+                        style={{
+                          flex: 1,
+                          textAlign: 'left',
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'inherit',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <strong>{conv.title}</strong>
+                        <div style={{ fontSize: 12, opacity: 0.7 }}>
+                          {conv.messages.length} messages • Mode {conv.mode}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConversations((prev) => {
+                            const next = prev.filter((c) => c.id !== conv.id);
+                            localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+                            return next;
+                          });
+                        }}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: '#ff9b9b',
+                          cursor: 'pointer'
+                        }}
+                        aria-label="Supprimer la conversation"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {section !== 'Accueil' && section !== 'Historique' && (
+            <div className="empty-section">
+              <div className="empty-icon">
+                {section === 'Fichiers' && <FolderOpen size={26} />}
+                {section === 'Outils' && <Wrench size={26} />}
+                {section === 'Paramètres' && <Settings size={26} />}
+              </div>
+              <h2>{section}</h2>
+              <p>
+                Cet espace sera développé dans une prochaine étape.
+                Son fonctionnement sera intégré à l&apos;écosystème YALDO.
+              </p>
+              <button onClick={() => setSection('Accueil')}>
+                Retour à l&apos;accueil
+              </button>
+            </div>
+          )}
+        </div>
+
+        <footer className="workspace-footer">
+          <span>YALDO</span>
+          <span>Intelligence • Création • Innovation</span>
+        </footer>
+      </section>
+    </main>
+  );
+}
+
+export default App;
