@@ -1,0 +1,392 @@
+import { ExternalLink, Copy, Check } from 'lucide-react';
+import { useState } from 'react';
+
+function isSafeHttpsUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function renderInline(text: string) {
+  const tokenRegex =
+    /(!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s)]+)/g;
+  const parts = text.split(tokenRegex).filter(Boolean);
+
+  return parts.map((part, i) => {
+    const imgMatch = part.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    if (imgMatch && isSafeHttpsUrl(imgMatch[2])) {
+      return (
+        <img
+          key={i}
+          src={imgMatch[2]}
+          alt={imgMatch[1] || 'Illustration YALDO'}
+          loading="lazy"
+          style={{
+            display: 'block',
+            maxWidth: '100%',
+            borderRadius: 12,
+            margin: '10px 0',
+            border: '1px solid rgba(196, 154, 108, 0.25)',
+          }}
+        />
+      );
+    }
+
+    const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+    if (linkMatch && isSafeHttpsUrl(linkMatch[2])) {
+      return (
+        <a
+          key={i}
+          href={linkMatch[2]}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            color: '#e2ba8c',
+            textDecoration: 'underline',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 3,
+          }}
+        >
+          <span>{linkMatch[1]}</span>
+          <ExternalLink size={12} />
+        </a>
+      );
+    }
+
+    if (isSafeHttpsUrl(part)) {
+      return (
+        <a
+          key={i}
+          href={part}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            color: '#e2ba8c',
+            textDecoration: 'underline',
+            wordBreak: 'break-all',
+          }}
+        >
+          {part}
+        </a>
+      );
+    }
+
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={i}>{part.slice(2, -2)}</strong>;
+    }
+
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return (
+        <code
+          key={i}
+          style={{
+            padding: '1px 5px',
+            borderRadius: 5,
+            background: 'rgba(255,255,255,0.08)',
+            fontSize: '0.9em',
+          }}
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+
+    return <span key={i}>{part}</span>;
+  });
+}
+
+function parseTable(lines: string[]) {
+  const rows = lines
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^\||\|$/g, '')
+        .split('|')
+        .map((c) => c.trim())
+    )
+    .filter((r) => r.length > 0);
+
+  if (rows.length < 2) return null;
+
+  const isSeparator = rows[1].every((cell) => /^:?-{2,}:?$/.test(cell));
+  const headers = rows[0];
+  const body = isSeparator ? rows.slice(2) : rows.slice(1);
+
+  return { headers, body };
+}
+
+export function RichMessage({
+  content,
+  images = [],
+}: {
+  content: string;
+  images?: string[];
+}) {
+  const [copiedBlock, setCopiedBlock] = useState<number | null>(null);
+
+  const lines = content.split('\n');
+  const blocks: Array<
+    | { type: 'code'; code: string; lang: string }
+    | { type: 'table'; headers: string[]; body: string[][] }
+    | { type: 'list'; items: string[] }
+    | { type: 'text'; text: string }
+  > = [];
+
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+
+    if (line.trim().startsWith('```')) {
+      const lang = line.trim().slice(3).trim();
+      const codeLines: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      blocks.push({ type: 'code', code: codeLines.join('\n'), lang });
+      i++;
+      continue;
+    }
+
+    if (line.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|')) {
+      const tableLines: string[] = [line];
+      i++;
+      while (i < lines.length && lines[i].includes('|')) {
+        tableLines.push(lines[i]);
+        i++;
+      }
+      const parsed = parseTable(tableLines);
+      if (parsed) {
+        blocks.push({ type: 'table', ...parsed });
+        continue;
+      }
+    }
+
+    if (/^\s*[-*•]\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\s*[-*•]\s+/, ''));
+        i++;
+      }
+      blocks.push({ type: 'list', items });
+      continue;
+    }
+
+    const textLines: string[] = [];
+    while (
+      i < lines.length &&
+      !lines[i].trim().startsWith('```') &&
+      !/^\s*[-*•]\s+/.test(lines[i]) &&
+      !(lines[i].includes('|') && i + 1 < lines.length && lines[i + 1].includes('|'))
+    ) {
+      textLines.push(lines[i]);
+      i++;
+    }
+    const joined = textLines.join('\n').trim();
+    if (joined) blocks.push({ type: 'text', text: joined });
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {blocks.map((block, idx) => {
+        if (block.type === 'code') {
+          return (
+            <div
+              key={idx}
+              style={{
+                borderRadius: 10,
+                overflow: 'hidden',
+                border: '1px solid rgba(196, 154, 108, 0.25)',
+                background: 'rgba(0,0,0,0.35)',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '6px 10px',
+                  fontSize: 11,
+                  opacity: 0.75,
+                  borderBottom: '1px solid rgba(255,255,255,0.08)',
+                }}
+              >
+                <span>{block.lang || 'code'}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(block.code);
+                    setCopiedBlock(idx);
+                    setTimeout(() => setCopiedBlock(null), 1500);
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    background: 'transparent',
+                    color: 'inherit',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: 11,
+                  }}
+                >
+                  {copiedBlock === idx ? <Check size="{13}"/> : <Copy size="{13}"/>}
+                  {copiedBlock === idx ? 'Copié' : 'Copier'}
+                </button>
+              </div>
+              <pre
+                style={{
+                  margin: 0,
+                  padding: 12,
+                  overflowX: 'auto',
+                  fontSize: 13,
+                }}
+              >
+                <code>{block.code}</code>
+              </pre>
+            </div>
+          );
+        }
+
+        if (block.type === 'table') {
+          return (
+            <div key={idx} style={{ overflowX: 'auto', borderRadius: 10 }}>
+              <table
+                style={{
+                  width: '100%',
+                  borderCollapse: 'collapse',
+                  fontSize: 13,
+                  border: '1px solid rgba(196, 154, 108, 0.25)',
+                }}
+              >
+                <thead>
+                  <tr>
+                    {block.headers.map((h, hIdx) => (
+                      <th
+                        key={hIdx}
+                        style={{
+                          textAlign: 'left',
+                          padding: '8px 10px',
+                          background: 'rgba(196, 154, 108, 0.16)',
+                          borderBottom: '1px solid rgba(196, 154, 108, 0.28)',
+                        }}
+                      >
+                        {renderInline(h)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {block.body.map((row, rIdx) => (
+                    <tr key={rIdx}>
+                      {row.map((cell, cIdx) => (
+                        <td
+                          key={cIdx}
+                          style={{
+                            padding: '8px 10px',
+                            borderTop: '1px solid rgba(255,255,255,0.08)',
+                            verticalAlign: 'top',
+                          }}
+                        >
+                          {renderInline(cell)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        }
+
+        if (block.type === 'list') {
+          return (
+            <ul
+              key={idx}
+              style={{
+                margin: 0,
+                paddingLeft: 18,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 5,
+              }}
+            >
+              {block.items.map((item, itemIdx) => (
+                <li key={itemIdx}>{renderInline(item)}</li>
+              ))}
+            </ul>
+          );
+        }
+
+        return (
+          <p key={idx} style={{ margin: 0, lineHeight: 1.58 }}>
+            {renderInline(block.text)}
+          </p>
+        );
+      })}
+
+      {images
+        .filter((url) => isSafeHttpsUrl(url))
+        .map((url, idx) => (
+          <img
+            key={`img-${idx}`}
+            src={url}
+            alt={`Visuel YALDO ${idx + 1}`}
+            loading="lazy"
+            style={{
+              display: 'block',
+              maxWidth: '100%',
+              borderRadius: 12,
+              border: '1px solid rgba(196, 154, 108, 0.25)',
+            }}
+          />
+        ))}
+    </div>
+  );
+}
+
+export function ThinkingDots({ label = 'YALDO réfléchit' }: { label?: string }) {
+  return (
+    <div
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: '8px 12px',
+        borderRadius: 12,
+        fontSize: 13,
+        opacity: 0.85,
+        background: 'rgba(255, 255, 255, 0.04)',
+        border: '1px solid rgba(196, 154, 108, 0.2)',
+      }}
+    >
+      <style>{`
+        @keyframes yaldoPulseDot {
+          0%, 80%, 100% { transform: scale(0.65); opacity: 0.35; }
+          40% { transform: scale(1); opacity: 1; }
+        }
+      `}</style>
+      <span>{label}</span>
+      <span style={{ display: 'inline-flex', gap: 3, alignItems: 'center' }}>
+        {[0, 1, 2].map((d) => (
+          <i
+            key={d}
+            style={{
+              width: 5,
+              height: 5,
+              borderRadius: '50%',
+              background: '#e2ba8c',
+              display: 'inline-block',
+              animation: `yaldoPulseDot 1.2s ease-in-out ${d * 0.18}s infinite`,
+            }}
+          />
+        ))}
+      </span>
+    </div>
+  );
+}
