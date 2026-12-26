@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   Menu,
   Plus,
@@ -11,74 +11,240 @@ import {
   Moon,
   Paperclip,
   ArrowUp,
+  Square,
   Sparkles,
   X,
   ChevronDown,
-  Loader2
+  Trash2
 } from 'lucide-react';
-import { sendChatMessage, type ChatMessage } from '../services/yaldoApi';
+import {
+  sendChatMessage,
+  type ChatMessage,
+  type ToolMode
+} from '../services/yaldoApi';
+import { RichMessage, ThinkingDots } from './components/RichMessage';
 
 type Section = 'Accueil' | 'Historique' | 'Fichiers' | 'Outils' | 'Paramètres';
+
+interface Conversation {
+  id: string;
+  title: string;
+  mode: ToolMode;
+  updatedAt: number;
+  messages: ChatMessage[];
+}
+
+const STORAGE_KEY = 'yaldo_conversations_v1';
+
+const TOOL_ITEMS: Array<{
+  mode: ToolMode;
+  label: string;
+  subtitle: string;
+  starter: string;
+  icon: typeof Search;
+}> = [
+  {
+    mode: 'recherche',
+    label: 'Recherche',
+    subtitle: 'Explorer le web',
+    starter: 'Compare en tableau les meilleures options pour ',
+    icon: Search
+  },
+  {
+    mode: 'creation',
+    label: 'Création',
+    subtitle: 'Images et idées',
+    starter: 'Propose un concept visuel et une image pour ',
+    icon: Sparkles
+  },
+  {
+    mode: 'documents',
+    label: 'Documents',
+    subtitle: 'Créer et organiser',
+    starter: 'Structure un document clair avec tableau récapitulatif sur ',
+    icon: FolderOpen
+  },
+  {
+    mode: 'ingenierie',
+    label: 'Ingénierie',
+    subtitle: 'Analyser et concevoir',
+    starter: 'Analyse l’architecture et les compromis de ',
+    icon: Wrench
+  }
+];
+
+function loadConversations(): Conversation[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Conversation[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function App() {
   const [dark, setDark] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [section, setSection] = useState<Section>('Accueil');
+  const [activeMode, setActiveMode] = useState<ToolMode>('chat');
+
+  const [conversations, setConversations] = useState<Conversation[]>(() =>
+    loadConversations()
+  );
+  const [activeConvId, setActiveConvId] = useState<string>(() => {
+    const existing = loadConversations();
+    return existing[0]?.id ?? crypto.randomUUID();
+  });
+
   const [message, setMessage] = useState('');
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    const existing = loadConversations();
+    return existing[0]?.messages ?? [];
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attachedFileName, setAttachedFileName] = useState<string | null>(null);
 
-  const navigation = [
-    { name: 'Accueil' as Section, icon: MessageSquare },
-    { name: 'Historique' as Section, icon: Search },
-    { name: 'Fichiers' as Section, icon: FolderOpen },
-    { name: 'Outils' as Section, icon: Wrench }
-  ];
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    const text = message.trim();
-    if (!text || loading) return;
+  useEffect(() => {
+    if (messages.length === 0) return;
+    const title =
+      messages.find((m) => m.role === 'user')?.content.slice(0, 42) ||
+      'Nouvelle conversation';
 
-    const nextHistory: ChatMessage[] = [
-      ...messages,
-      { role: 'user', content: text }
-    ];
+    setConversations((prev) => {
+      const updated: Conversation = {
+        id: activeConvId,
+        title,
+        mode: activeMode,
+        updatedAt: Date.now(),
+        messages
+      };
+      const rest = prev.filter((c) => c.id !== activeConvId);
+      const next = [updated, ...rest].slice(0, 30);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore quota errors
+      }
+      return next;
+    });
+  }, [messages, activeConvId, activeMode]);
 
-    setMessages(nextHistory);
-    setMessage('');
-    setError(null);
-    setLoading(true);
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, loading]);
 
-    try {
-      const { reply } = await sendChatMessage(text, messages);
-      setMessages([
-        ...nextHistory,
-        {
-          role: 'assistant',
-          content: reply || "Aucune réponse reçue du moteur YALDO."
-        }
-      ]);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de joindre le moteur YALDO.'
-      );
-    } finally {
-      setLoading(false);
+  function resizeComposer() {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 210)}px`;
+  }
+
+  function selectTool(mode: ToolMode, starter?: string) {
+    setActiveMode(mode);
+    setSection('Accueil');
+    setMenuOpen(false);
+    if (starter && !message.trim()) {
+      setMessage(starter);
+      setTimeout(() => {
+        resizeComposer();
+        textareaRef.current?.focus();
+      }, 0);
     }
   }
 
   function handleNewChat() {
+    abortRef.current?.abort();
+    setActiveConvId(crypto.randomUUID());
+    setActiveMode('chat');
     setSection('Accueil');
     setMessage('');
     setMessages([]);
+    setAttachedFileName(null);
     setError(null);
     setLoading(false);
     setMenuOpen(false);
+    if (textareaRef.current) textareaRef.current.style.height = 'auto';
   }
+
+  function handleStop() {
+    abortRef.current?.abort();
+    setLoading(false);
+  }
+
+  async function submitCurrentMessage() {
+    const rawText = message.trim();
+    if (!rawText || loading) return;
+
+    const fullPrompt = attachedFileName
+      ? `${rawText}\n\n[Fichier joint : ${attachedFileName}]`
+      : rawText;
+
+    const nextHistory: ChatMessage[] = [
+      ...messages,
+      { role: 'user', content: fullPrompt }
+    ];
+
+    setMessages(nextHistory);
+    setMessage('');
+    setAttachedFileName(null);
+    setError(null);
+    setLoading(true);
+    if (textareaRef.current) textareaRef.current.style.height = 'auto';
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      const { reply, images } = await sendChatMessage(fullPrompt, messages, {
+        mode: activeMode,
+        signal: controller.signal
+      });
+      setMessages([
+        ...nextHistory,
+        {
+          role: 'assistant',
+          content: reply || 'Aucune réponse reçue du moteur YALDO.',
+          images
+        }
+      ]);
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') {
+        setError('Génération interrompue.');
+      } else {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Impossible de joindre le moteur YALDO.'
+        );
+      }
+    } finally {
+      setLoading(false);
+      abortRef.current = null;
+    }
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    void submitCurrentMessage();
+  }
+
+  function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      void submitCurrentMessage();
+    }
+  }
+
+  const activeToolMeta = TOOL_ITEMS.find((t) => t.mode === activeMode);
 
   return (
     <main className={`yaldo ${dark ? 'dark' : 'light'}`}>
@@ -114,17 +280,52 @@ function App() {
         <div className="nav-label">ESPACE DE TRAVAIL</div>
 
         <nav className="navigation">
-          {navigation.map(({ name, icon: Icon }) => (
+          <button
+            className={`nav-item ${section === 'Accueil' && activeMode === 'chat' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveMode('chat');
+              setSection('Accueil');
+              setMenuOpen(false);
+            }}
+          >
+            <MessageSquare size={18} strokeWidth={1.8} />
+            <span>Accueil</span>
+          </button>
+
+          <button
+            className={`nav-item ${section === 'Historique' ? 'active' : ''}`}
+            onClick={() => {
+              setSection('Historique');
+              setMenuOpen(false);
+            }}
+          >
+            <Search size={18} strokeWidth={1.8} />
+            <span>Historique</span>
+          </button>
+
+          <button
+            className={`nav-item ${section === 'Fichiers' ? 'active' : ''}`}
+            onClick={() => {
+              setSection('Fichiers');
+              setMenuOpen(false);
+            }}
+          >
+            <FolderOpen size={18} strokeWidth={1.8} />
+            <span>Fichiers</span>
+          </button>
+        </nav>
+
+        <div className="nav-label">OUTILS</div>
+
+        <nav className="navigation">
+          {TOOL_ITEMS.map(({ mode, label, starter, icon: Icon }) => (
             <button
-              key={name}
-              className={`nav-item ${section === name ? 'active' : ''}`}
-              onClick={() => {
-                setSection(name);
-                setMenuOpen(false);
-              }}
+              key={mode}
+              className={`nav-item ${section === 'Accueil' && activeMode === mode ? 'active' : ''}`}
+              onClick={() => selectTool(mode, starter)}
             >
               <Icon size={18} strokeWidth={1.8} />
-              <span>{name}</span>
+              <span>{label}</span>
             </button>
           ))}
         </nav>
@@ -162,7 +363,11 @@ function App() {
             >
               <Menu size={21} />
             </button>
-            <span className="topbar-section">{section}</span>
+            <span className="topbar-section">
+              {section === 'Accueil' && activeToolMeta
+                ? `${section} • ${activeToolMeta.label}`
+                : section}
+            </span>
           </div>
 
           <div className="topbar-actions">
@@ -208,7 +413,7 @@ function App() {
                 <div
                   style={{
                     width: '100%',
-                    maxWidth: 760,
+                    maxWidth: 780,
                     margin: '0 auto 24px',
                     display: 'flex',
                     flexDirection: 'column',
@@ -221,48 +426,49 @@ function App() {
                       style={{
                         alignSelf:
                           item.role === 'user' ? 'flex-end' : 'flex-start',
-                        maxWidth: '88%',
+                        maxWidth: item.role === 'user' ? '85%' : '96%',
+                        width: item.role === 'assistant' ? '100%' : 'auto',
                         padding: '12px 16px',
                         borderRadius: 14,
-                        whiteSpace: 'pre-wrap',
-                        lineHeight: 1.55,
                         background:
                           item.role === 'user'
                             ? 'rgba(196, 154, 108, 0.22)'
-                            : 'rgba(255, 255, 255, 0.06)',
-                        border: '1px solid rgba(196, 154, 108, 0.28)'
+                            : 'rgba(255, 255, 255, 0.05)',
+                        border: '1px solid rgba(196, 154, 108, 0.26)'
                       }}
                     >
                       <div
                         style={{
                           fontSize: 11,
                           opacity: 0.7,
-                          marginBottom: 4,
+                          marginBottom: 6,
                           fontWeight: 600,
                           letterSpacing: '0.06em'
                         }}
                       >
                         {item.role === 'user' ? 'VOUS' : 'YALDO'}
                       </div>
-                      <div>{item.content}</div>
+                      {item.role === 'user' ? (
+                        <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>
+                          {item.content}
+                        </div>
+                      ) : (
+                        <RichMessage content={item.content} images={item.images} />
+                      )}
                     </div>
                   ))}
 
                   {loading && (
-                    <div
-                      style={{
-                        alignSelf: 'flex-start',
-                        padding: '10px 14px',
-                        borderRadius: 12,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        opacity: 0.85,
-                        border: '1px solid rgba(196, 154, 108, 0.2)'
-                      }}
-                    >
-                      <Loader2 size={16} />
-                      <span>YALDO réfléchit...</span>
+                    <div style={{ alignSelf: 'flex-start' }}>
+                      <ThinkingDots
+                        label={
+                          activeMode === 'creation'
+                            ? 'YALDO prépare la création'
+                            : activeMode === 'recherche'
+                              ? 'YALDO compare les sources'
+                              : 'YALDO réfléchit'
+                        }
+                      />
                     </div>
                   )}
 
@@ -280,52 +486,119 @@ function App() {
                       {error}
                     </div>
                   )}
+                  <div ref={bottomRef} />
                 </div>
               )}
 
               <div className="conversation-area">
                 <div className="conversation-heading">
                   <span>VOTRE ESPACE DE CONVERSATION</span>
-                  <span className="private-label">Espace personnel</span>
+                  <span className="private-label">
+                    {activeToolMeta ? `Outil : ${activeToolMeta.label}` : 'Espace personnel'}
+                  </span>
                 </div>
 
                 <form className="composer" onSubmit={handleSubmit}>
-                  <textarea
-                    value={message}
-                    onChange={(event) => setMessage(event.target.value)}
-                    placeholder="Posez une question, partagez une idée, décrivez un projet..."
-                    rows={3}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      setAttachedFileName(f ? f.name : null);
+                    }}
                   />
+
+                  <textarea
+                    ref={textareaRef}
+                    value={message}
+                    onChange={(event) => {
+                      setMessage(event.target.value);
+                      resizeComposer();
+                    }}
+                    onKeyDown={handleComposerKeyDown}
+                    placeholder="Posez une question, partagez une idée, décrivez un projet..."
+                    rows={1}
+                  />
+
+                  {attachedFileName && (
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: 12,
+                        padding: '4px 10px',
+                        borderRadius: 8,
+                        marginBottom: 8,
+                        background: 'rgba(196, 154, 108, 0.16)'
+                      }}
+                    >
+                      <span>{attachedFileName}</span>
+                      <button
+                        type="button"
+                        onClick={() => setAttachedFileName(null)}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'inherit',
+                          cursor: 'pointer',
+                          padding: 0
+                        }}
+                        aria-label="Retirer le fichier"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  )}
 
                   <div className="composer-bottom">
                     <div className="composer-tools">
                       <button
                         type="button"
                         className="composer-tool"
-                        onClick={() =>
-                          alert(
-                            'Le téléchargement de fichiers sera ajouté prochainement.'
-                          )
-                        }
+                        onClick={() => fileInputRef.current?.click()}
                       >
                         <Paperclip size={17} />
                         <span>Joindre</span>
                       </button>
+
+                      {activeMode !== 'chat' && (
+                        <button
+                          type="button"
+                          className="composer-tool"
+                          onClick={() => setActiveMode('chat')}
+                        >
+                          <X size={14} />
+                          <span>{activeToolMeta?.label}</span>
+                        </button>
+                      )}
                     </div>
 
-                    <button
-                      type="submit"
-                      className="send-button"
-                      disabled={!message.trim() || loading}
-                      aria-label="Envoyer le message"
-                    >
-                      <ArrowUp size={20} />
-                    </button>
+                    {loading ? (
+                      <button
+                        type="button"
+                        className="send-button"
+                        onClick={handleStop}
+                        aria-label="Arrêter la génération"
+                      >
+                        <Square size={16} />
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        className="send-button"
+                        disabled={!message.trim()}
+                        aria-label="Envoyer le message"
+                      >
+                        <ArrowUp size={20} />
+                      </button>
+                    )}
                   </div>
                 </form>
 
                 <div className="composer-note">
-                  YALDO peut se tromper. Vérifiez les informations importantes.
+                  Entrée pour envoyer • Maj+Entrée pour un saut de ligne • YALDO peut se tromper.
                 </div>
               </div>
 
@@ -335,90 +608,26 @@ function App() {
                     EXPLORER LES POSSIBILITÉS
                   </div>
                   <div className="quick-grid">
-                    <button
-                      onClick={() => setSection('Outils')}
-                      className="quick-item"
-                    >
-                      <span className="quick-icon">
-                        <Search size={19} />
-                      </span>
-                      <span>
-                        <strong>Recherche</strong>
-                        <small>Explorer le web</small>
-                      </span>
-                    </button>
-
-                    <button
-                      onClick={() => setSection('Outils')}
-                      className="quick-item"
-                    >
-                      <span className="quick-icon">
-                        <Sparkles size={19} />
-                      </span>
-                      <span>
-                        <strong>Création</strong>
-                        <small>Images et idées</small>
-                      </span>
-                    </button>
-
-                    <button
-                      onClick={() => setSection('Fichiers')}
-                      className="quick-item"
-                    >
-                      <span className="quick-icon">
-                        <FolderOpen size={19} />
-                      </span>
-                      <span>
-                        <strong>Documents</strong>
-                        <small>Créer et organiser</small>
-                      </span>
-                    </button>
-
-                    <button
-                      onClick={() => setSection('Outils')}
-                      className="quick-item"
-                    >
-                      <span className="quick-icon">
-                        <Wrench size={19} />
-                      </span>
-                      <span>
-                        <strong>Ingénierie</strong>
-                        <small>Analyser et concevoir</small>
-                      </span>
-                    </button>
+                    {TOOL_ITEMS.map(({ mode, label, subtitle, starter, icon: Icon }) => (
+                      <button
+                        key={mode}
+                        onClick={() => selectTool(mode, starter)}
+                        className="quick-item"
+                      >
+                        <span className="quick-icon">
+                          <Icon size={19} />
+                        </span>
+                        <span>
+                          <strong>{label}</strong>
+                          <small>{subtitle}</small>
+                        </span>
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
             </div>
           )}
 
-          {section !== 'Accueil' && (
-            <div className="empty-section">
-              <div className="empty-icon">
-                {section === 'Historique' && <MessageSquare size={26} />}
-                {section === 'Fichiers' && <FolderOpen size={26} />}
-                {section === 'Outils' && <Wrench size={26} />}
-                {section === 'Paramètres' && <Settings size={26} />}
-              </div>
-              <h2>{section}</h2>
-              <p>
-                Cet espace sera développé dans une prochaine étape.
-                Son fonctionnement sera intégré à l'écosystème YALDO.
-              </p>
-              <button onClick={() => setSection('Accueil')}>
-                Retour à l'accueil
-              </button>
-            </div>
-          )}
-        </div>
-
-        <footer className="workspace-footer">
-          <span>YALDO</span>
-          <span>Intelligence • Création • Innovation</span>
-        </footer>
-      </section>
-    </main>
-  );
-}
-
-export default App;
+          {section === 'Historique' && (
+            <div style={{ width: '
