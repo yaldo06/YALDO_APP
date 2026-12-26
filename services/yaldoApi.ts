@@ -1,23 +1,36 @@
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  images?: string[];
 }
+
+export type ToolMode = 'chat' | 'recherche' | 'creation' | 'documents' | 'ingenierie';
 
 const API_BASE = 'https://yaldo-api-v1.yz0ne-ultimate.workers.dev';
 
 export async function sendChatMessage(
   message: string,
-  history: ChatMessage[] = []
-): Promise<{ reply: string; engine?: string }> {
-  const res = await fetch(`${API_BASE}/api/chat`, {
+  history: ChatMessage[] = [],
+  options?: { mode?: ToolMode; signal?: AbortSignal }
+): Promise<{ reply: string; images?: string[]; engine?: string }> {
+  const modePrefix =
+    options?.mode && options.mode !== 'chat'
+      ? `[Mode: ${options.mode.toUpperCase()}] ` : '';  const res = await fetch(`${API_BASE}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, history }),
+    signal: options?.signal,
+    body: JSON.stringify({
+      message: `${modePrefix}${message}`,
+      mode: options?.mode ?? 'chat',
+      history: history.map(({ role, content }) => ({ role, content })),
+    }),
   });
 
   const data = (await res.json().catch(() => ({}))) as {
     success?: boolean;
     reply?: string;
+    images?: string[];
+    imageUrl?: string;
     engine?: string;
     error?: string;
   };
@@ -26,5 +39,10 @@ export async function sendChatMessage(
     throw new Error(data.error || `Erreur API (${res.status})`);
   }
 
-  return { reply: data.reply ?? '', engine: data.engine };
+  const images = [
+    ...(Array.isArray(data.images) ? data.images : []),
+    ...(data.imageUrl ? [data.imageUrl] : []),
+  ];
+
+  return { reply: data.reply ?? '', images, engine: data.engine };
 }
