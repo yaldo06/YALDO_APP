@@ -17,7 +17,9 @@ import {
   ChevronDown,
   Trash2,
   Volume2,
-  VolumeX
+  VolumeX,
+  Copy,
+  Check
 } from 'lucide-react';
 import {
   sendChatMessage,
@@ -75,6 +77,8 @@ function stripMarkdownForSpeech(markdown: string): string {
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
+    .replace(/#{1,4}\s+/g, '')
+    .replace(/^\s*--\s*$/gm, '')
     .replace(/\|/g, ' ')
     .replace(/^\s*[-*•]\s+/gm, '')
     .replace(/\s+/g, ' ')
@@ -104,6 +108,7 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [attachedFileName, setAttachedFileName] = useState<string | null>(null);
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -119,7 +124,7 @@ function App() {
 
   function toggleSpeak(idx: number, text: string) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      setError('La lecture vocale nest pas supportée sur cet appareil.');
+      setError("La lecture vocale n'est pas supportée sur cet appareil.");
       return;
     }
 
@@ -140,6 +145,12 @@ function App() {
 
     setSpeakingIdx(idx);
     window.speechSynthesis.speak(utterance);
+  }
+
+  function handleCopyMessage(idx: number, text: string) {
+    navigator.clipboard?.writeText(text);
+    setCopiedIdx(idx);
+    setTimeout(() => setCopiedIdx(null), 1500);
   }
 
   useEffect(() => {
@@ -290,12 +301,16 @@ function App() {
       {menuOpen && (
         <button
           className="mobile-overlay"
+          style={{ zIndex: 35 }}
           onClick={() => setMenuOpen(false)}
           aria-label="Fermer le menu"
         />
       )}
 
-      <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
+      <aside
+        className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}
+        style={{ zIndex: 40 }}
+      >
         <div className="sidebar-brand">
           <div className="brand-symbol">Y</div>
           <div>
@@ -508,7 +523,7 @@ function App() {
                         }}
                       >
                         <RichMessage content={item.content} images={item.images} />
-                        <div style={{ marginTop: 6, display: 'flex', gap: 6 }}>
+                        <div style={{ marginTop: 8, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                           <button
                             type="button"
                             onClick={() => toggleSpeak(idx, item.content)}
@@ -543,6 +558,40 @@ function App() {
                               <>
                                 <Volume2 size={13} />
                                 <span>Écouter</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleCopyMessage(idx, item.content)}
+                            aria-label="Copier la réponse"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              padding: '4px 9px',
+                              borderRadius: 999,
+                              border: '1px solid rgba(196, 154, 108, 0.24)',
+                              background:
+                                copiedIdx === idx
+                                  ? 'rgba(196, 154, 108, 0.22)'
+                                  : 'transparent',
+                              color: 'inherit',
+                              fontSize: 12,
+                              opacity: 0.85,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {copiedIdx === idx ? (
+                              <>
+                                <Check size={13} />
+                                <span>Copié</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={13} />
+                                <span>Copier</span>
                               </>
                             )}
                           </button>
@@ -665,14 +714,14 @@ function App() {
           )}
         </div>
 
-        {section === 'Accueil' && (
+        {section === 'Accueil' && !menuOpen && (
           <div
             style={{
               position: 'fixed',
               left: 0,
               right: 0,
               bottom: 14,
-              zIndex: 25,
+              zIndex: 5,
               padding: '0 14px',
               pointerEvents: 'none'
             }}
