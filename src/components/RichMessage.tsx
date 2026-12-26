@@ -133,8 +133,8 @@ export function RichMessage({
   const [copiedBlock, setCopiedBlock] = useState<number | null>(null);
 
   const normalized = content
-    .replace(/^\s*--\s*$/gm, '')
-    .replace(/\s+--\s+(?=#{1,4}\s)/g, '\n\n')
+    .replace(/^\s*--+\s*$/gm, '')
+    .replace(/\s+--+\s+(?=#{1,4}\s)/g, '\n\n')
     .replace(/\n{3,}/g, '\n\n');
 
   const lines = normalized.split('\n');
