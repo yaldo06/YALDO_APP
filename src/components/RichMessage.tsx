@@ -10,9 +10,13 @@ function isSafeHttpsUrl(url: string): boolean {
   }
 }
 
-function renderInline(text: string) {
+function renderInline(
+  text: string,
+  brokenImages: Record<string, boolean>,
+  onBrokenImage: (src: string) => void
+) {
   const tokenRegex =
-    /(<br\s*\/?>|<\/?canvas>|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s)]+)/gi;
+    /(<br\s*\/?>|<\/?canvas>|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|https?:\/\/[^\s)]+)/gi;
   const parts = text.split(tokenRegex).filter(Boolean);
 
   return parts.map((part, i) => {
@@ -28,7 +32,7 @@ function renderInline(text: string) {
             padding: '1px 5px',
             borderRadius: 5,
             background: 'rgba(255,255,255,0.08)',
-            fontSize: '0.9em',
+            fontSize: '0.9em'
           }}
         >
           {part}
@@ -38,18 +42,21 @@ function renderInline(text: string) {
 
     const imgMatch = part.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
     if (imgMatch && isSafeHttpsUrl(imgMatch[2])) {
+      const src = imgMatch[2].trim();
+      if (brokenImages[src]) return null;
       return (
         <img
           key={i}
-          src={imgMatch[2]}
+          src={src}
           alt={imgMatch[1] || 'Illustration YALDO'}
           loading="lazy"
+          onError={() => onBrokenImage(src)}
           style={{
             display: 'block',
             maxWidth: '100%',
             borderRadius: 12,
             margin: '10px 0',
-            border: '1px solid rgba(196, 154, 108, 0.25)',
+            border: '1px solid rgba(196, 154, 108, 0.25)'
           }}
         />
       );
@@ -68,11 +75,11 @@ function renderInline(text: string) {
             textDecoration: 'underline',
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 3,
+            gap: 3
           }}
         >
           <span>{linkMatch[1]}</span>
-          <ExternalLink size={12} />
+          <ExternalLink size={12} width={12} height={12} />
         </a>
       );
     }
@@ -87,7 +94,7 @@ function renderInline(text: string) {
           style={{
             color: '#e2ba8c',
             textDecoration: 'underline',
-            wordBreak: 'break-all',
+            wordBreak: 'break-all'
           }}
         >
           {part}
@@ -99,6 +106,10 @@ function renderInline(text: string) {
       return <strong key={i}>{part.slice(2, -2)}</strong>;
     }
 
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return <em key={i}>{part.slice(1, -1)}</em>;
+    }
+
     if (part.startsWith('`') && part.endsWith('`')) {
       return (
         <code
@@ -107,7 +118,7 @@ function renderInline(text: string) {
             padding: '1px 5px',
             borderRadius: 5,
             background: 'rgba(255,255,255,0.08)',
-            fontSize: '0.9em',
+            fontSize: '0.9em'
           }}
         >
           {part.slice(1, -1)}
@@ -141,16 +152,22 @@ function parseTable(lines: string[]) {
 
 export function RichMessage({
   content,
-  images = [],
+  images = []
 }: {
   content: string;
   images?: string[];
 }) {
   const [copiedBlock, setCopiedBlock] = useState<number | null>(null);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+
+  const markBroken = (src: string) => {
+    setBrokenImages((prev) => (prev[src] ? prev : { ...prev, [src]: true }));
+  };
 
   const normalized = content
     .replace(/^\s*--+\s*$/gm, '')
     .replace(/\s+--+\s+(?=#{1,4}\s)/g, '\n\n')
+    .replace(/\)\s*>\s+/g, ') — ')
     .replace(/\n{3,}/g, '\n\n');
 
   const lines = normalized.split('\n');
@@ -184,7 +201,7 @@ export function RichMessage({
       blocks.push({
         type: 'heading',
         level: headingMatch[1].length,
-        text: headingMatch[2].trim(),
+        text: headingMatch[2].trim()
       });
       i++;
       continue;
@@ -239,6 +256,10 @@ export function RichMessage({
     }
   }
 
+  const validImages = images
+    .map((url) => url.trim())
+    .filter((url) => isSafeHttpsUrl(url) && !brokenImages[url]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
       {blocks.map((block, idx) => {
@@ -252,10 +273,10 @@ export function RichMessage({
                 fontSize: size,
                 lineHeight: 1.35,
                 marginTop: idx === 0 ? 0 : 6,
-                color: '#f2dec3',
+                color: '#f2dec3'
               }}
             >
-              {renderInline(block.text)}
+              {renderInline(block.text, brokenImages, markBroken)}
             </div>
           );
         }
@@ -268,7 +289,7 @@ export function RichMessage({
                 borderRadius: 12,
                 overflow: 'hidden',
                 border: '1px solid rgba(196, 154, 108, 0.25)',
-                background: 'rgba(0,0,0,0.35)',
+                background: 'rgba(0,0,0,0.35)'
               }}
             >
               <div
@@ -280,7 +301,7 @@ export function RichMessage({
                   padding: '6px 10px',
                   fontSize: 11,
                   opacity: 0.85,
-                  borderBottom: '1px solid rgba(255,255,255,0.08)',
+                  borderBottom: '1px solid rgba(255,255,255,0.08)'
                 }}
               >
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -299,10 +320,14 @@ export function RichMessage({
                     cursor: 'pointer',
                     fontSize: 11,
                     flexShrink: 0,
-                    whiteSpace: 'nowrap',
+                    whiteSpace: 'nowrap'
                   }}
                 >
-                  {copiedBlock === idx ? <Check size="{13}"/> : <Copy size="{13}"/>}
+                  {copiedBlock === idx ? (
+                    <Check 0 13, flexShrink: height="{13}" height: size="{13}" style="{{" width="{13}" width: }}/>
+                  ) : (
+                    <Copy 0 13, flexShrink: height="{13}" height: size="{13}" style="{{" width="{13}" width: }}/>
+                  )}
                   <span>{copiedBlock === idx ? 'Copié' : 'Copier'}</span>
                 </button>
               </div>
@@ -313,7 +338,7 @@ export function RichMessage({
                   overflowX: 'auto',
                   WebkitOverflowScrolling: 'touch',
                   fontSize: 13,
-                  lineHeight: 1.5,
+                  lineHeight: 1.5
                 }}
               >
                 <code>{block.code}</code>
@@ -332,7 +357,7 @@ export function RichMessage({
                 WebkitOverflowScrolling: 'touch',
                 borderRadius: 12,
                 border: '1px solid rgba(196, 154, 108, 0.28)',
-                background: 'rgba(255,255,255,0.02)',
+                background: 'rgba(255,255,255,0.02)'
               }}
             >
               <table
@@ -341,7 +366,7 @@ export function RichMessage({
                   minWidth: '100%',
                   borderCollapse: 'collapse',
                   fontSize: 13.5,
-                  lineHeight: 1.5,
+                  lineHeight: 1.5
                 }}
               >
                 <thead>
@@ -358,10 +383,10 @@ export function RichMessage({
                           color: '#f2dec3',
                           background: 'rgba(196, 154, 108, 0.16)',
                           borderBottom: '1px solid rgba(196, 154, 108, 0.3)',
-                          verticalAlign: 'top',
+                          verticalAlign: 'top'
                         }}
                       >
-                        {renderInline(h)}
+                        {renderInline(h, brokenImages, markBroken)}
                       </th>
                     ))}
                   </tr>
@@ -372,7 +397,7 @@ export function RichMessage({
                       key={rIdx}
                       style={{
                         background:
-                          rIdx % 2 === 1 ? 'rgba(255,255,255,0.025)' : 'transparent',
+                          rIdx % 2 === 1 ? 'rgba(255,255,255,0.025)' : 'transparent'
                       }}
                     >
                       {row.map((cell, cIdx) => (
@@ -386,10 +411,10 @@ export function RichMessage({
                             borderTop: '1px solid rgba(255,255,255,0.08)',
                             verticalAlign: 'top',
                             overflowWrap: 'break-word',
-                            wordBreak: 'normal',
+                            wordBreak: 'normal'
                           }}
                         >
-                          {renderInline(cell)}
+                          {renderInline(cell, brokenImages, markBroken)}
                         </td>
                       ))}
                     </tr>
@@ -409,11 +434,11 @@ export function RichMessage({
                 paddingLeft: 18,
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 5,
+                gap: 5
               }}
             >
               {block.items.map((item, itemIdx) => (
-                <li key={itemIdx}>{renderInline(item)}</li>
+                <li key={itemIdx}>{renderInline(item, brokenImages, markBroken)}</li>
               ))}
             </ul>
           );
@@ -421,38 +446,37 @@ export function RichMessage({
 
         return (
           <p key={idx} style={{ margin: 0, lineHeight: 1.58 }}>
-            {renderInline(block.text)}
+            {renderInline(block.text, brokenImages, markBroken)}
           </p>
         );
       })}
 
-      {images.filter((url) => isSafeHttpsUrl(url)).length > 0 && (
+      {validImages.length > 0 && (
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
             gap: 8,
-            marginTop: 4,
+            marginTop: 4
           }}
         >
-          {images
-            .filter((url) => isSafeHttpsUrl(url))
-            .map((url, idx) => (
-              <img
-                key={`img-${idx}`}
-                src={url}
-                alt={`Visuel YALDO ${idx + 1}`}
-                loading="lazy"
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  maxHeight: 260,
-                  objectFit: 'cover',
-                  borderRadius: 12,
-                  border: '1px solid rgba(196, 154, 108, 0.25)',
-                }}
-              />
-            ))}
+          {validImages.map((url, idx) => (
+            <img
+              key={`img-${idx}`}
+              src={url}
+              alt={`Visuel YALDO ${idx + 1}`}
+              loading="lazy"
+              onError={() => markBroken(url)}
+              style={{
+                display: 'block',
+                width: '100%',
+                maxHeight: 260,
+                objectFit: 'cover',
+                borderRadius: 12,
+                border: '1px solid rgba(196, 154, 108, 0.25)'
+              }}
+            />
+          ))}
         </div>
       )}
     </div>
@@ -467,7 +491,7 @@ export function ThinkingDots({ label }: { label?: string }) {
         display: 'inline-flex',
         alignItems: 'center',
         gap: 5,
-        padding: '6px 10px',
+        padding: '6px 10px'
       }}
     >
       <style>{`
@@ -485,7 +509,7 @@ export function ThinkingDots({ label }: { label?: string }) {
             borderRadius: '50%',
             background: '#e2ba8c',
             display: 'inline-block',
-            animation: `yaldoPulseDot 1.2s ease-in-out ${d * 0.18}s infinite`,
+            animation: `yaldoPulseDot 1.2s ease-in-out ${d * 0.18}s infinite`
           }}
         />
       ))}
