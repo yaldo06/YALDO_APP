@@ -293,6 +293,24 @@ function App() {
 
   const activeToolMeta = TOOL_ITEMS.find((t) => t.mode === activeMode);
 
+  const floatingPillStyle = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 7,
+    height: 38,
+    padding: '0 13px',
+    borderRadius: 999,
+    border: '1px solid rgba(196, 154, 108, 0.34)',
+    backdropFilter: 'blur(14px)',
+    WebkitBackdropFilter: 'blur(14px)',
+    background: dark ? 'rgba(28, 22, 17, 0.84)' : 'rgba(255, 255, 255, 0.86)',
+    color: dark ? '#f4ece1' : '#1b1612',
+    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.32)',
+    cursor: 'pointer',
+    fontSize: 13,
+    fontWeight: 600
+  } as const;
+
   return (
     <main
       className={`yaldo ${dark ? 'dark' : 'light'}`}
@@ -328,7 +346,7 @@ function App() {
 
         <button className="new-chat" onClick={handleNewChat}>
           <Plus size={18} />
-          Nouvelle conversation
+          Nouveau chat
         </button>
 
         <div className="nav-label">ESPACE DE TRAVAIL</div>
@@ -392,6 +410,14 @@ function App() {
             <span>Paramètres</span>
           </button>
 
+          <button
+            className="nav-item"
+            onClick={() => setDark(!dark)}
+          >
+            {dark ? <Sun size={18} /> : <Moon size={18} />}
+            <span>{dark ? 'Mode clair' : 'Mode sombre'}</span>
+          </button>
+
           <div className="profile-card">
             <div className="profile-avatar">Y</div>
             <div className="profile-info">
@@ -413,55 +439,50 @@ function App() {
           overflow: 'hidden'
         }}
       >
-        <header
-          className="topbar"
-          style={{
-            position: 'sticky',
-            top: 0,
-            zIndex: 20,
-            flexShrink: 0,
-            backdropFilter: 'blur(12px)',
-            background: dark
-              ? 'linear-gradient(to bottom, rgba(16,13,10,0.92), rgba(16,13,10,0.72))'
-              : 'linear-gradient(to bottom, rgba(250,248,245,0.92), rgba(250,248,245,0.72))'
-          }}
-        >
-          <div className="topbar-left">
+        {/* Deux pilules flottantes aux extrémités (remplace la barre du haut) */}
+        {!menuOpen && (
+          <div
+            style={{
+              position: 'fixed',
+              top: 12,
+              left: 14,
+              right: 14,
+              zIndex: 20,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              pointerEvents: 'none'
+            }}
+          >
             <button
-              className="icon-button menu-toggle"
+              type="button"
               onClick={() => setMenuOpen(true)}
               aria-label="Ouvrir le menu"
+              style={{ ...floatingPillStyle, pointerEvents: 'auto' }}
             >
-              <Menu size={21} />
+              <Menu size={18} />
+              <span>Menu</span>
             </button>
-            <span className="topbar-section">
-              {section === 'Accueil' && activeToolMeta
-                ? `${section} • ${activeToolMeta.label}`
-                : section}
-            </span>
-          </div>
 
-          <div className="topbar-actions">
-            <span className="status-indicator">
-              <i />
-              Espace YALDO
-            </span>
             <button
-              className="icon-button theme-toggle"
-              onClick={() => setDark(!dark)}
-              aria-label="Changer de thème"
+              type="button"
+              onClick={handleNewChat}
+              aria-label="Nouveau chat"
+              style={{ ...floatingPillStyle, pointerEvents: 'auto' }}
             >
-              {dark ? <Sun size={19} /> : <Moon size={19} />}
+              <Plus size={18} />
+              <span>Nouveau chat</span>
             </button>
           </div>
-        </header>
+        )}
 
         <div
           className="main-content"
           style={{
             flex: 1,
             overflowY: 'auto',
-            paddingBottom: 108
+            paddingTop: 68,
+            paddingBottom: 128
           }}
         >
           {section === 'Accueil' && (
@@ -499,11 +520,14 @@ function App() {
                         key={idx}
                         style={{
                           alignSelf: 'flex-end',
-                          maxWidth: '82%',
-                          padding: '9px 15px',
-                          borderRadius: 999,
+                          maxWidth: '84%',
+                          minWidth: 0,
+                          padding: '10px 16px',
+                          borderRadius: 20,
                           whiteSpace: 'pre-wrap',
-                          lineHeight: 1.45,
+                          overflowWrap: 'anywhere',
+                          wordBreak: 'break-word',
+                          lineHeight: 1.48,
                           fontSize: 15,
                           background: dark
                             ? 'rgba(196, 154, 108, 0.2)'
@@ -519,6 +543,9 @@ function App() {
                         style={{
                           alignSelf: 'flex-start',
                           width: '100%',
+                          minWidth: 0,
+                          overflowWrap: 'anywhere',
+                          wordBreak: 'break-word',
                           padding: '2px 2px 6px'
                         }}
                       >
@@ -610,7 +637,7 @@ function App() {
                     <div
                       style={{
                         padding: '10px 14px',
-                        borderRadius: 12,
+                        borderRadius: 14,
                         background: 'rgba(220, 60, 60, 0.14)',
                         border: '1px solid rgba(220, 60, 60, 0.4)',
                         color: '#ff9b9b',
@@ -641,7 +668,7 @@ function App() {
                         justifyContent: 'space-between',
                         alignItems: 'center',
                         padding: '12px 14px',
-                        borderRadius: 12,
+                        borderRadius: 14,
                         border: '1px solid rgba(196, 154, 108, 0.25)',
                         background: 'rgba(255,255,255,0.04)'
                       }}
@@ -714,16 +741,20 @@ function App() {
           )}
         </div>
 
+        {/* Voile dégradé sous la pilule du bas pour éviter tout texte collé/illisible */}
         {section === 'Accueil' && !menuOpen && (
           <div
             style={{
               position: 'fixed',
               left: 0,
               right: 0,
-              bottom: 14,
+              bottom: 0,
               zIndex: 5,
-              padding: '0 14px',
-              pointerEvents: 'none'
+              padding: '28px 14px 14px',
+              pointerEvents: 'none',
+              background: dark
+                ? 'linear-gradient(to top, rgba(16,13,10,0.96) 58%, rgba(16,13,10,0))'
+                : 'linear-gradient(to top, rgba(250,248,245,0.96) 58%, rgba(250,248,245,0))'
             }}
           >
             <div style={{ maxWidth: 780, margin: '0 auto', pointerEvents: 'auto' }}>
@@ -767,14 +798,14 @@ function App() {
                   alignItems: 'flex-end',
                   gap: 8,
                   padding: '6px 8px 6px 10px',
-                  borderRadius: 999,
+                  borderRadius: 26,
                   backdropFilter: 'blur(16px)',
                   WebkitBackdropFilter: 'blur(16px)',
                   border: '1px solid rgba(196, 154, 108, 0.38)',
                   boxShadow: '0 10px 30px rgba(0, 0, 0, 0.38)',
                   background: dark
-                    ? 'rgba(28, 22, 17, 0.84)'
-                    : 'rgba(255, 255, 255, 0.86)'
+                    ? 'rgba(28, 22, 17, 0.92)'
+                    : 'rgba(255, 255, 255, 0.92)'
                 }}
               >
                 <input
