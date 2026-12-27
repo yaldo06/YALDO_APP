@@ -368,8 +368,8 @@ export default {
         );
       }
 
-      if (message.length > 4000) {
-        return jsonResponse({ success: false, error: "Message trop long (4000 caractères maximum)." }, 413);
+      if (message.length > 10000) {
+        return jsonResponse({ success: false, error: "Message trop long (10000 caractères maximum)." }, 413);
       }
 
       // « Génère une image de… » ou « dessine-moi… » : création sans changer de mode
@@ -407,7 +407,7 @@ export default {
 
       const messages: ChatMessage[] = [
         { role: "system", content: YALDO_SYSTEM_PROMPT },
-        ...history.slice(-8).map((m) => ({ role: m.role, content: m.content.slice(0, 6000) })),
+        ...history.slice(-8).map((m) => ({ role: m.role, content: m.content.slice(0, 9000) })),
         { role: "user", content: message },
       ];
 
