@@ -19,7 +19,7 @@ function lengthHint(mode?: ToolMode): string {
 export async function sendChatMessage(
   message: string,
   history: ChatMessage[] = [],
-  options?: { mode?: ToolMode; signal?: AbortSignal }
+  options?: { mode?: ToolMode; signal?: AbortSignal; onToken?: (text: string) => void }
 ): Promise<{ reply: string; images?: string[]; engine?: string }> {
   const modePrefix =
     options?.mode && options.mode !== 'chat'
@@ -30,9 +30,24 @@ export async function sendChatMessage(
     body: JSON.stringify({
       message: `${modePrefix}${message}${lengthHint(options?.mode)}`,
       mode: options?.mode ?? 'chat',
+      stream: Boolean(options?.onToken),
       history: history.map(({ role, content }) => ({ role, content })),
     }),
   });
+
+  // Réponse en direct : texte brut reçu morceau par morceau
+  if (res.ok && res.body && res.headers.get('Content-Type')?.startsWith('text/plain')) {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let reply = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      reply += decoder.decode(value, { stream: true });
+      options?.onToken?.(reply);
+    }
+    return { reply, images: [] };
+  }
 
   const data = (await res.json().catch(() => ({}))) as {
     success?: boolean;
