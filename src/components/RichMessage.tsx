@@ -375,9 +375,9 @@ export function RichMessage({
                   }}
                 >
                   {copiedBlock === idx ? (
-                    <Check 0 13, flexShrink: height="{13}" height: size="{13}" style="{{" width="{13}" width: }}/>
+                    <Check size="{13}"/>
                   ) : (
-                    <Copy 0 13, flexShrink: height="{13}" height: size="{13}" style="{{" width="{13}" width: }}/>
+                    <Copy size="{13}"/>
                   )}
                   <span>{copiedBlock === idx ? 'Copié' : 'Copier'}</span>
                 </button>
