@@ -8,6 +8,11 @@ export type ToolMode = 'chat' | 'recherche' | 'creation' | 'documents' | 'ingeni
 
 const API_BASE = 'https://yaldo-api-v1.yz0ne-ultimate.workers.dev';
 
+// Retire les repères de citation internes du type 【2†L10-L14】
+function withoutMarks(text: string): string {
+  return text.replace(/【[^】]*(】|$)/g, '');
+}
+
 function lengthHint(mode?: ToolMode): string {
   if (mode === 'creation') return '';
   const length = localStorage.getItem('yaldo_longueur');
@@ -44,8 +49,9 @@ export async function sendChatMessage(
       const { done, value } = await reader.read();
       if (done) break;
       reply += decoder.decode(value, { stream: true });
-      options?.onToken?.(reply);
+      options?.onToken?.(withoutMarks(reply));
     }
+    reply = withoutMarks(reply);
     return { reply, images: [] };
   }
 
