@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { Account } from './Account';
+
 type InstallEvent = Event & { prompt: () => Promise<unknown> };
 
 // Chrome envoie cet événement au chargement : on le garde pour plus tard
@@ -38,58 +40,80 @@ export function Settings({
     }
   }
 
-  const button = (active = false) => ({
-    padding: '12px 16px',
-    borderRadius: 12,
-    border: '1px solid #c49a6c',
-    background: active ? '#c49a6c' : 'transparent',
-    color: active ? '#1c1a17' : 'inherit',
-    cursor: 'pointer'
-  });
+  function exportHistory() {
+    const data = localStorage.getItem('yaldo_conversations_v1') || '[]';
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    link.download = 'yaldo-conversations.json';
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '72px 20px 24px', width: '100%', maxWidth: 480, margin: '0 auto' }}>
+      <style>{`
+        .set-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px; border: 1px solid rgba(196,154,108,0.3); }
+        .set-btn { padding: 12px 16px; border-radius: 12px; border: 1px solid #c49a6c; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+        .set-btn.on { background: #c49a6c; color: #1c1a17; }
+        .set-btn:disabled { opacity: 0.45; }
+      `}</style>
       <h2>Paramètres</h2>
 
-      <strong>Apparence</strong>
-      <button type="button" style={button()} onClick={onToggleDark}>
-        {dark ? 'Passer au mode clair' : 'Passer au mode sombre'}
-      </button>
+      <section className="set-card">
+        <strong>Mon compte</strong>
+        <Account />
+      </section>
 
-      <strong>Longueur des réponses</strong>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {['courte', 'normale', 'détaillée'].map((value) => (
-          <button
-            key={value}
-            type="button"
-            style={button(length === value)}
-            onClick={() => {
-              localStorage.setItem(KEY, value);
-              setLength(value);
-            }}
-          >
-            {value}
-          </button>
-        ))}
-      </div>
+      <section className="set-card">
+        <strong>Apparence</strong>
+        <button type="button" className="set-btn" onClick={onToggleDark}>
+          {dark ? 'Passer au mode clair' : 'Passer au mode sombre'}
+        </button>
+      </section>
 
-      <strong>Application</strong>
-      <button type="button" style={button()} onClick={() => void install()}>
-        Télécharger l’application
-      </button>
-      {installHelp && <span>{installHelp}</span>}
+      <section className="set-card">
+        <strong>Longueur des réponses</strong>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {['courte', 'normale', 'détaillée'].map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={length === value ? 'set-btn on' : 'set-btn'}
+              onClick={() => {
+                localStorage.setItem(KEY, value);
+                setLength(value);
+              }}
+            >
+              {value}
+            </button>
+          ))}
+        </div>
+      </section>
 
-      <strong>Données</strong>
-      <button
-        type="button"
-        style={button(confirm)}
-        onClick={() => {
-          if (confirm) onClear();
-          setConfirm(!confirm);
-        }}
-      >
-        {confirm ? 'Toucher à nouveau pour confirmer' : 'Effacer l’historique'}
-      </button>
+      <section className="set-card">
+        <strong>Application</strong>
+        <button type="button" className="set-btn" onClick={() => void install()}>
+          Télécharger l’application
+        </button>
+        {installHelp && <span>{installHelp}</span>}
+      </section>
+
+      <section className="set-card">
+        <strong>Mes données</strong>
+        <button type="button" className="set-btn" onClick={exportHistory}>
+          Exporter mes conversations
+        </button>
+        <button
+          type="button"
+          className={confirm ? 'set-btn on' : 'set-btn'}
+          onClick={() => {
+            if (confirm) onClear();
+            setConfirm(!confirm);
+          }}
+        >
+          {confirm ? 'Toucher à nouveau pour confirmer' : 'Effacer l’historique'}
+        </button>
+      </section>
     </div>
   );
 }
