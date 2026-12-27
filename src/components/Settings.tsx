@@ -23,6 +23,7 @@ export function Settings({
   onClear: () => void;
 }) {
   const [length, setLength] = useState(() => localStorage.getItem(KEY) || 'normale');
+  const [revision, setRevision] = useState(() => localStorage.getItem('yaldo_revision') === 'oui');
   const [confirm, setConfirm] = useState(false);
 
   const [installHelp, setInstallHelp] = useState('');
@@ -91,6 +92,20 @@ export function Settings({
       </section>
 
       <section className="set-card">
+        <strong>Révision Bac</strong>
+        <button
+          type="button"
+          className={revision ? 'set-btn on' : 'set-btn'}
+          onClick={() => {
+            localStorage.setItem('yaldo_revision', revision ? 'non' : 'oui');
+            setRevision(!revision);
+          }}
+        >
+          {revision ? 'Mode activé (toucher pour arrêter)' : 'Activer le mode Révision Bac'}
+        </button>
+      </section>
+
+      <section className="set-card">
         <strong>Application</strong>
         <button type="button" className="set-btn" onClick={() => void install()}>
           Télécharger l’application
@@ -114,6 +129,13 @@ export function Settings({
           {confirm ? 'Toucher à nouveau pour confirmer' : 'Effacer l’historique'}
         </button>
       </section>
+      <details className="set-card">
+        <summary>Confidentialité</summary>
+        <p>Tes conversations sont gardées sur ton appareil. Si tu synchronises ton compte, elles sont aussi enregistrées chez Supabase, avec ton e-mail.</p>
+        <p>Tes messages, fichiers et photos sont envoyés à des services d’IA (Groq, Cloudflare, OpenRouter) pour obtenir une réponse. Certaines questions déclenchent une recherche sur internet.</p>
+        <p>Ton adresse IP sert à limiter les abus. N’envoie pas de mot de passe, de pièce d’identité ni d’information médicale sensible.</p>
+        <p>Tu peux effacer l’historique de cet appareil ici. Pour supprimer ton compte et ses données, contacte le créateur de YALDO.</p>
+      </details>
     </div>
   );
 }
