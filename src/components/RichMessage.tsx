@@ -16,7 +16,7 @@ function renderInline(
   onBrokenImage: (src: string) => void
 ) {
   const tokenRegex =
-    /(<br\s*\/?>|<\/?canvas>|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|https?:\/\/[^\s)]+)/gi;
+    /(<br\s*\/?>|<\/?canvas>|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`|https?:\/\/[^\s)]+)/gi;
   const parts = text.split(tokenRegex).filter(Boolean);
 
   return parts.map((part, i) => {
@@ -102,7 +102,7 @@ function renderInline(
       );
     }
 
-    if (part.startsWith('**') && part.endsWith('**')) {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return <strong key={i}>{part.slice(2, -2)}</strong>;
     }
 
@@ -110,7 +110,7 @@ function renderInline(
       return <em key={i}>{part.slice(1, -1)}</em>;
     }
 
-    if (part.startsWith('`') && part.endsWith('`')) {
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return (
         <code
           key={i}
@@ -126,7 +126,7 @@ function renderInline(
       );
     }
 
-    return <span key={i}>{part}</span>;
+    return <span key={i}>{part.replace(/`/g, '')}</span>;
   });
 }
 
@@ -139,13 +139,17 @@ function parseTable(lines: string[]) {
         .split('|')
         .map((c) => c.trim())
     )
-    .filter((r) => r.length > 0);
+    .filter((r) => r.some((cell) => cell.length > 0));
 
   if (rows.length < 2) return null;
 
-  const isSeparator = rows[1].every((cell) => /^:?-{2,}:?$/.test(cell));
+  const isSeparator = (row: string[]) =>
+    row.every((cell) => /^:?-{2,}:?$/.test(cell));
+
   const headers = rows[0];
-  const body = isSeparator ? rows.slice(2) : rows.slice(1);
+  const body = rows.slice(1).filter((row) => !isSeparator(row));
+
+  if (body.length === 0) return null;
 
   return { headers, body };
 }
@@ -165,15 +169,17 @@ export function RichMessage({
   };
 
   const normalized = content
+    .replace(/\r\n/g, '\n')
     .replace(/^\s*--+\s*$/gm, '')
     .replace(/\s+--+\s+(?=#{1,4}\s)/g, '\n\n')
-    .replace(/\)\s*>\s+/g, ') — ')
+    .replace(/\)\s*>\s+/g, ')\n\n> ')
     .replace(/\n{3,}/g, '\n\n');
 
   const lines = normalized.split('\n');
   const blocks: Array<
     | { type: 'code'; code: string; lang: string }
     | { type: 'heading'; level: number; text: string }
+    | { type: 'quote'; text: string }
     | { type: 'table'; headers: string[]; body: string[][] }
     | { type: 'list'; items: string[] }
     | { type: 'text'; text: string }
@@ -182,6 +188,11 @@ export function RichMessage({
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
+
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
 
     if (line.trim().startsWith('```')) {
       const lang = line.trim().slice(3).trim();
@@ -207,11 +218,30 @@ export function RichMessage({
       continue;
     }
 
+    if (/^\s*>\s?/.test(line)) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+        quoteLines.push(lines[i].replace(/^\s*>\s?/, ''));
+        i++;
+      }
+      const joinedQuote = quoteLines.join(' ').trim();
+      if (joinedQuote) {
+        blocks.push({ type: 'quote', text: joinedQuote });
+      }
+      continue;
+    }
+
     if (line.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|')) {
       const tableLines: string[] = [line];
       i++;
-      while (i < lines.length && lines[i].includes('|')) {
-        tableLines.push(lines[i]);
+      while (i < lines.length && (lines[i].includes('|') || !lines[i].trim())) {
+        if (lines[i].includes('|')) {
+          tableLines.push(lines[i]);
+        } else if (i + 1 < lines.length && lines[i + 1].includes('|')) {
+          // Ligne vide parasite à l'intérieur d'un tableau
+        } else {
+          break;
+        }
         i++;
       }
       const parsed = parseTable(tableLines);
@@ -234,8 +264,10 @@ export function RichMessage({
     const textLines: string[] = [];
     while (
       i < lines.length &&
+      lines[i].trim() &&
       !lines[i].trim().startsWith('```') &&
       !/^(#{1,4})\s+/.test(lines[i].trim()) &&
+      !/^\s*>\s?/.test(lines[i]) &&
       !/^\s*[-*•]\s+/.test(lines[i]) &&
       !(lines[i].includes('|') && i + 1 < lines.length && lines[i + 1].includes('|'))
     ) {
@@ -278,6 +310,25 @@ export function RichMessage({
             >
               {renderInline(block.text, brokenImages, markBroken)}
             </div>
+          );
+        }
+
+        if (block.type === 'quote') {
+          return (
+            <blockquote
+              key={idx}
+              style={{
+                margin: 0,
+                padding: '10px 14px',
+                borderRadius: 12,
+                borderLeft: '3px solid #c49a6c',
+                background: 'rgba(196, 154, 108, 0.08)',
+                lineHeight: 1.56,
+                fontSize: 14.5
+              }}
+            >
+              {renderInline(block.text, brokenImages, markBroken)}
+            </blockquote>
           );
         }
 
@@ -377,7 +428,7 @@ export function RichMessage({
                         style={{
                           textAlign: 'left',
                           padding: '10px 12px',
-                          minWidth: hIdx === 0 ? 150 : 190,
+                          minWidth: hIdx === 0 ? 140 : 190,
                           maxWidth: 280,
                           fontWeight: 700,
                           color: '#f2dec3',
@@ -405,7 +456,7 @@ export function RichMessage({
                           key={cIdx}
                           style={{
                             padding: '10px 12px',
-                            minWidth: cIdx === 0 ? 150 : 190,
+                            minWidth: cIdx === 0 ? 140 : 190,
                             maxWidth: 280,
                             fontWeight: cIdx === 0 ? 600 : 400,
                             borderTop: '1px solid rgba(255,255,255,0.08)',
