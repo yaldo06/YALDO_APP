@@ -171,6 +171,29 @@ function parseTable(lines: string[]) {
   return { headers, body };
 }
 
+// Ouvre la fenêtre d'impression : « Enregistrer au format PDF »
+function savePdf(node: HTMLElement) {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;width:0;height:0;border:0';
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument!;
+  const styles = [...document.querySelectorAll('style, link[rel="stylesheet"]')].map((e) => e.outerHTML).join('');
+  const copy = node.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('button').forEach((b) => b.remove());
+  doc.open();
+  doc.write(`<!doctype html><title>YALDO</title>${styles}<style>
+    html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+    body * { color: #000 !important; background: transparent !important; }
+    pre { white-space: pre-wrap !important; }
+    table { width: 100% !important; } th, td { min-width: 0 !important; }
+  </style><body>${copy.innerHTML}</body>`);
+  doc.close();
+  setTimeout(() => {
+    frame.contentWindow!.print();
+    setTimeout(() => frame.remove(), 60000);
+  }, 500);
+}
+
 export function RichMessage({
   content,
   images = []
@@ -531,6 +554,16 @@ export function RichMessage({
           </p>
         );
       })}
+
+      {content.length > 200 && (
+        <button
+          type="button"
+          onClick={(e) => savePdf(e.currentTarget.parentElement!)}
+          style={{ alignSelf: 'flex-start', padding: '8px 14px', borderRadius: 999, border: '1px solid rgba(196,154,108,0.5)', background: 'transparent', color: 'inherit', fontSize: 13, cursor: 'pointer' }}
+        >
+          ⬇ Enregistrer en PDF
+        </button>
+      )}
 
       {validImages.length > 0 && (
         <div
