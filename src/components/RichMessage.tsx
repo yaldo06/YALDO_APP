@@ -290,7 +290,11 @@ export function RichMessage({
 
   const validImages = images
     .map((url) => url.trim())
-    .filter((url) => isSafeHttpsUrl(url) && !brokenImages[url]);
+    .filter(
+      (url) =>
+        (isSafeHttpsUrl(url) || url.startsWith('data:image/jpeg;base64,')) &&
+        !brokenImages[url]
+    );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}>
