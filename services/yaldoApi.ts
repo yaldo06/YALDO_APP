@@ -16,6 +16,9 @@ function withoutMarks(text: string): string {
 
 function lengthHint(mode?: ToolMode): string {
   if (mode === 'creation') return '';
+  if (localStorage.getItem('yaldo_revision') === 'oui') {
+    return '\n\n(Mode Révision Bac : explique pas à pas avec un exemple. Pour un exercice ou un quiz, donne une seule question, attends la réponse, puis corrige.)';
+  }
   const length = localStorage.getItem('yaldo_longueur');
   if (length === 'courte') return '\n\n(Réponds brièvement.)';
   if (length === 'détaillée') return '\n\n(Réponds de façon détaillée.)';
