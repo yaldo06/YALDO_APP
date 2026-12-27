@@ -28,6 +28,7 @@ import {
   type ToolMode
 } from '../services/yaldoApi';
 import { RichMessage, ThinkingDots } from './components/RichMessage';
+import { Settings as SettingsPanel } from './components/Settings';
 
 type Section = 'Accueil' | 'Historique' | 'Fichiers' | 'Outils' | 'Paramètres';
 
@@ -132,7 +133,10 @@ function stripMarkdownForSpeech(markdown: string): string {
 }
 
 function App() {
-  const [dark, setDark] = useState(true);
+  const [dark, setDark] = useState(() => localStorage.getItem('yaldo_theme') !== 'clair');
+  useEffect(() => {
+    localStorage.setItem('yaldo_theme', dark ? 'sombre' : 'clair');
+  }, [dark]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [section, setSection] = useState<Section>('Accueil');
   const [activeMode, setActiveMode] = useState<ToolMode>('chat');
@@ -886,12 +890,23 @@ function App() {
             </div>
           )}
 
-          {section !== 'Accueil' && section !== 'Historique' && (
+          {section === 'Paramètres' && (
+            <SettingsPanel
+              dark={dark}
+              onToggleDark={() => setDark(!dark)}
+              onClear={() => {
+                localStorage.removeItem(STORAGE_KEY);
+                // Recharge l'état : conversation en cours comprise
+                window.location.reload();
+              }}
+            />
+          )}
+
+          {section !== 'Accueil' && section !== 'Historique' && section !== 'Paramètres' && (
             <div className="empty-section">
               <div className="empty-icon">
                 {section === 'Fichiers' && <FolderOpen size={26} />}
                 {section === 'Outils' && <Wrench size={26} />}
-                {section === 'Paramètres' && <Settings size={26} />}
               </div>
               <h2>{section}</h2>
               <p>
