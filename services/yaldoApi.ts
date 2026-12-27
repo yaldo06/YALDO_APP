@@ -1,3 +1,4 @@
+import { photoFor } from '../src/components/readFile';
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
@@ -36,6 +37,7 @@ export async function sendChatMessage(
       message: `${modePrefix}${message}${lengthHint(options?.mode)}`,
       mode: options?.mode ?? 'chat',
       stream: Boolean(options?.onToken),
+      image: photoFor(message),
       history: history.map(({ role, content }) => ({ role, content })),
     }),
   });
