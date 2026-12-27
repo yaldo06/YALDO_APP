@@ -29,6 +29,7 @@ import {
 } from '../services/yaldoApi';
 import { RichMessage, ThinkingDots } from './components/RichMessage';
 import { Settings as SettingsPanel } from './components/Settings';
+import { readFile } from './components/readFile';
 
 type Section = 'Accueil' | 'Historique' | 'Fichiers' | 'Outils' | 'Paramètres';
 
@@ -130,6 +131,14 @@ function stripMarkdownForSpeech(markdown: string): string {
     .replace(/^\s*[-*•]\s+/gm, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function accountEmail(): string {
+  try {
+    return JSON.parse(localStorage.getItem('yaldo_session') || '{}').user?.email || '';
+  } catch {
+    return '';
+  }
 }
 
 function App() {
@@ -516,11 +525,20 @@ function App() {
             <span>{dark ? 'Mode clair' : 'Mode sombre'}</span>
           </button>
 
-          <div className="profile-card">
+          <div
+            className="profile-card"
+            role="button"
+            tabIndex={0}
+            style={{ cursor: 'pointer' }}
+            onClick={() => {
+              setSection('Paramètres');
+              setMenuOpen(false);
+            }}
+          >
             <div className="profile-avatar">Y</div>
             <div className="profile-info">
               <strong>Mon espace</strong>
-              <span>Compte personnel</span>
+              <span>{accountEmail() || 'Se connecter'}</span>
             </div>
             <ChevronDown size={16} />
           </div>
@@ -1056,11 +1074,7 @@ function App() {
                     // permet de rechoisir le même fichier ensuite
                     e.target.value = '';
                     if (!f) return;
-                    if (!/\.(txt|csv|md|json)$/i.test(f.name)) {
-                      setError('Pour le moment, YALDO lit les fichiers .txt, .csv, .md et .json.');
-                      return;
-                    }
-                    void f.text().then((text) => {
+                    void readFile(f).then((text) => {
                       setError(null);
                       setAttachedFileName(f.name);
                       setAttachedText(
@@ -1068,7 +1082,7 @@ function App() {
                           ? `${text.slice(0, 8000)}\n[Fichier coupé : seul le début a été lu]`
                           : text
                       );
-                    });
+                    }).catch((err: Error) => setError(err.message));
                   }}
                 />
 
