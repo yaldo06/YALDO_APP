@@ -310,6 +310,30 @@ async function callOpenRouter(
   return { ok: false, status: lastStatus, detail: lastDetail };
 }
 
+// Compteur quotidien par adresse IP (images et photos)
+const DAILY_MEDIA = 15;
+
+export class Quota {
+  state: any;
+  constructor(state: any) {
+    this.state = state;
+  }
+  async fetch(): Promise<Response> {
+    const day = new Date().toISOString().slice(0, 10);
+    const saved = await this.state.storage.get("count");
+    const n = saved?.day === day ? saved.n : 0;
+    if (n >= DAILY_MEDIA) return new Response("non", { status: 429 });
+    await this.state.storage.put("count", { day, n: n + 1 });
+    return new Response("ok");
+  }
+}
+
+async function quotaReached(env: any, ip: string): Promise<boolean> {
+  if (!env.QUOTA) return false;
+  const res = await env.QUOTA.get(env.QUOTA.idFromName(ip)).fetch("https://quota/");
+  return res.status === 429;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -404,6 +428,9 @@ export default {
         if (!body.image.startsWith("data:image/jpeg;base64,") || body.image.length > 1_500_000) {
           return jsonResponse({ success: false, error: "Photo illisible ou trop lourde." }, 413);
         }
+        if (await quotaReached(env, ip)) {
+          return jsonResponse({ success: false, error: "Limite d'images et de photos atteinte pour aujourd'hui. Reviens demain." }, 429);
+        }
         try {
           const out = (await env.AI.run("@cf/meta/llama-4-scout-17b-16e-instruct", {
             messages: [
@@ -436,6 +463,9 @@ export default {
         /^(ok(ay)?|d'accord|merci( beaucoup)?|super|cool|bien|g[ée]nial|parfait|bravo|waouh|wow|oui|non|salut|bonjour|bonsoir|quoi|(tr[èe]s )?(jolie?|belle?|beau)( image)?)[\s!.?]*$/i.test(text);
 
       if ((wantsImage || (body.mode === "creation" && !smallTalk)) && env.AI) {
+        if (await quotaReached(env, ip)) {
+          return jsonResponse({ success: false, error: "Limite d'images et de photos atteinte pour aujourd'hui. Reviens demain." }, 429);
+        }
         try {
           const prompt = message.replace(/^\[Mode: [^\]]+\]\s*/, "").replace(/\s*\(Réponds [^)]*\.\)$/, "").slice(0, 2000);
           const out = (await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt })) as { image?: string };
