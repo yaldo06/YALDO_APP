@@ -674,3 +674,16 @@ button {
     font-size: 0;
   }
 }
+
+/* ORDINATEUR : menu latéral fixe, barres limitées à la zone de discussion */
+@media (min-width: 761px) {
+  .yaldo { height: 100dvh; min-height: 0; overflow: hidden; }
+  .sidebar { height: 100dvh; min-height: 0; overflow-y: auto; }
+  .sidebar > * { flex-shrink: 0; }
+  .sidebar-brand { margin-bottom: 20px; }
+  .nav-label { margin: 20px 0 8px 9px; }
+  .nav-item { padding-top: 9px; padding-bottom: 9px; font-size: 13px; }
+  /* les éléments « fixed » se placent par rapport à la discussion, pas à l'écran */
+  .workspace { transform: translateZ(0); min-width: 0; }
+  button[aria-label="Ouvrir le menu"] { visibility: hidden; }
+}
