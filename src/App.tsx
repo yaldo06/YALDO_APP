@@ -312,7 +312,9 @@ function App() {
     try {
       const { reply, images } = await sendChatMessage(promptText, baseHistory, {
         mode: activeMode,
-        signal: controller.signal
+        signal: controller.signal,
+        onToken: (text) =>
+          setMessages([...baseHistory, { role: 'assistant', content: text }])
       });
       setMessages([
         ...baseHistory,
@@ -793,7 +795,7 @@ function App() {
                     )
                   )}
 
-                  {loading && (
+                  {loading && messages[messages.length - 1]?.role !== 'assistant' && (
                     <div style={{ alignSelf: 'flex-start' }}>
                       <ThinkingDots />
                     </div>
