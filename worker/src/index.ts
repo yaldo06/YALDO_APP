@@ -379,7 +379,7 @@ export default {
         return jsonResponse({ success: false, error: "Trop de demandes. Réessaie dans une minute." }, 429);
       }
 
-      let body: { message?: unknown; history?: unknown; mode?: unknown; stream?: unknown };
+      let body: { message?: unknown; history?: unknown; mode?: unknown; stream?: unknown; image?: unknown };
       try {
         body = await request.json();
       } catch {
@@ -397,6 +397,33 @@ export default {
 
       if (message.length > 10000) {
         return jsonResponse({ success: false, error: "Message trop long (10000 caractères maximum)." }, 413);
+      }
+
+      // Lecture d'une photo par un modèle qui voit les images
+      if (typeof body.image === "string" && env.AI) {
+        if (!body.image.startsWith("data:image/jpeg;base64,") || body.image.length > 1_500_000) {
+          return jsonResponse({ success: false, error: "Photo illisible ou trop lourde." }, 413);
+        }
+        try {
+          const out = (await env.AI.run("@cf/meta/llama-4-scout-17b-16e-instruct", {
+            messages: [
+              { role: "system", content: YALDO_SYSTEM_PROMPT },
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: message },
+                  { type: "image_url", image_url: { url: body.image } },
+                ],
+              },
+            ],
+            max_tokens: 1500,
+          })) as { response?: string; choices?: { message?: { content?: string } }[] };
+          const reply = out.response || out.choices?.[0]?.message?.content;
+          if (!reply) throw new Error("vide");
+          return jsonResponse({ success: true, reply, images: [] });
+        } catch {
+          return jsonResponse({ success: false, error: "Je n'ai pas réussi à lire la photo. Réessaie." }, 502);
+        }
       }
 
       // « Génère une image de… » ou « dessine-moi… » : création sans changer de mode
