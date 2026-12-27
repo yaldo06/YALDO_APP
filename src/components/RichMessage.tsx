@@ -1,5 +1,7 @@
 import { ExternalLink, Copy, Check } from 'lucide-react';
 import { useState } from 'react';
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
 
 function isSafeHttpsUrl(url: string): boolean {
   try {
@@ -16,10 +18,25 @@ function renderInline(
   onBrokenImage: (src: string) => void
 ) {
   const tokenRegex =
-    /(<br\s*\/?>|<\/?canvas>|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`|https?:\/\/[^\s)]+)/gi;
+    /(\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$\$[\s\S]+?\$\$|<br\s*\/?>|<\/?canvas>|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`|https?:\/\/[^\s)]+)/gi;
   const parts = text.split(tokenRegex).filter(Boolean);
 
   return parts.map((part, i) => {
+    // Formules mathématiques : \( ... \), \[ ... \] et $$ ... $$
+    const math = part.match(/^(\\\[|\\\(|\$\$)([\s\S]+?)(\\\]|\\\)|\$\$)$/);
+    if (math) {
+      const display = math[1] !== '\\(';
+      return (
+        <span
+          key={i}
+          style={display ? { display: 'block', overflowX: 'auto', overflowY: 'hidden' } : undefined}
+          dangerouslySetInnerHTML={{
+            __html: katex.renderToString(math[2], { displayMode: display, throwOnError: false })
+          }}
+        />
+      );
+    }
+
     if (/^<br\s*\/?>$/i.test(part)) {
       return <br key={i} />;
     }
@@ -103,7 +120,7 @@ function renderInline(
     }
 
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return <strong key={i}>{part.slice(2, -2)}</strong>;
+      return <strong key={i}>{renderInline(part.slice(2, -2), brokenImages, onBrokenImage)}</strong>;
     }
 
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
@@ -176,6 +193,7 @@ export function RichMessage({
       part.startsWith('```')
         ? part
         : part
+            .replace(/\\\[[\s\S]+?\\\]|\$\$[\s\S]+?\$\$/g, (formula) => formula.replace(/\n+/g, ' '))
             .replace(/^\s*--+\s*$/gm, '')
             .replace(/\s+--+\s+(?=#{1,4}\s)/g, '\n\n')
             .replace(/\)\s*>\s+/g, ')\n\n> ')
