@@ -157,6 +157,7 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attachedFileName, setAttachedFileName] = useState<string | null>(null);
+  const [attachedText, setAttachedText] = useState('');
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [showScrollDown, setShowScrollDown] = useState(false);
@@ -359,7 +360,7 @@ function App() {
     if (!rawText || loading) return;
 
     const fullPrompt = attachedFileName
-      ? `${rawText}\n\n[Fichier joint : ${attachedFileName}]`
+      ? `${rawText}\n\n[Fichier joint : ${attachedFileName}]\n${attachedText}`
       : rawText;
 
     const nextHistory: ChatMessage[] = [
@@ -679,7 +680,8 @@ function App() {
                           border: '1px solid rgba(196, 154, 108, 0.34)'
                         }}
                       >
-                        {item.content}
+                        {/* le contenu du fichier est envoyé mais pas affiché */}
+                        {item.content.replace(/(\[Fichier joint : [^\n]*\])\n[\s\S]*$/, '$1')}
                       </div>
                     ) : (
                       <div
@@ -1051,7 +1053,22 @@ function App() {
                   style={{ display: 'none' }}
                   onChange={(e) => {
                     const f = e.target.files?.[0];
-                    setAttachedFileName(f ? f.name : null);
+                    // permet de rechoisir le même fichier ensuite
+                    e.target.value = '';
+                    if (!f) return;
+                    if (!/\.(txt|csv|md|json)$/i.test(f.name)) {
+                      setError('Pour le moment, YALDO lit les fichiers .txt, .csv, .md et .json.');
+                      return;
+                    }
+                    void f.text().then((text) => {
+                      setError(null);
+                      setAttachedFileName(f.name);
+                      setAttachedText(
+                        text.length > 8000
+                          ? `${text.slice(0, 8000)}\n[Fichier coupé : seul le début a été lu]`
+                          : text
+                      );
+                    });
                   }}
                 />
 
