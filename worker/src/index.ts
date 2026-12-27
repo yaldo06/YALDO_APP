@@ -158,13 +158,25 @@ async function streamGroq(messages: ChatMessage[], env: Env): Promise<Response |
       method: "POST",
       headers: { Authorization: `Bearer ${env.GROQ_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: (env.GROQ_MODEL || "").trim() || "openai/gpt-oss-120b",
-        messages,
+        // La recherche web intégrée n'existe que sur les modèles gpt-oss
+        model: (env.GROQ_MODEL || "").trim().startsWith("openai/gpt-oss")
+          ? (env.GROQ_MODEL || "").trim()
+          : "openai/gpt-oss-120b",
+        messages: [
+          {
+            role: "system",
+            content: `Date du jour : ${new Date().toISOString().slice(0, 10)}. Tu as un accès à internet. Cherche seulement si la question demande une information récente, locale, chiffrée ou incertaine. Après une recherche, termine par les liens des sources utilisées. N'invente jamais un lien.`,
+          },
+          ...messages,
+        ],
+        tools: [{ type: "browser_search" }],
+        tool_choice: "auto",
+        reasoning_effort: "low",
         temperature: 0.5,
         max_tokens: 2500,
         stream: true,
       }),
-    });
+    }, 20000);
     if (!res.ok || !res.body) return null;
 
     let buffer = "";
