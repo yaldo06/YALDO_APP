@@ -230,7 +230,15 @@ function App() {
       const rest = prev.filter((c) => c.id !== activeConvId);
       const next = [updated, ...rest].slice(0, 30);
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        localStorage.setItem(
+          STORAGE_KEY,
+          // Les images générées sont trop lourdes pour être sauvegardées
+          JSON.stringify(next, (key, value) =>
+            key === 'images' && Array.isArray(value)
+              ? value.filter((u: string) => !u.startsWith('data:'))
+              : value
+          )
+        );
       } catch {
         // Ignore quota errors
       }
