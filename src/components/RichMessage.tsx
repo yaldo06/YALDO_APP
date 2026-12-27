@@ -168,12 +168,20 @@ export function RichMessage({
     setBrokenImages((prev) => (prev[src] ? prev : { ...prev, [src]: true }));
   };
 
+  // Le nettoyage ne touche jamais l'intérieur des blocs de code
   const normalized = content
     .replace(/\r\n/g, '\n')
-    .replace(/^\s*--+\s*$/gm, '')
-    .replace(/\s+--+\s+(?=#{1,4}\s)/g, '\n\n')
-    .replace(/\)\s*>\s+/g, ')\n\n> ')
-    .replace(/\n{3,}/g, '\n\n');
+    .split(/(```[\s\S]*?(?:```|$))/)
+    .map((part) =>
+      part.startsWith('```')
+        ? part
+        : part
+            .replace(/^\s*--+\s*$/gm, '')
+            .replace(/\s+--+\s+(?=#{1,4}\s)/g, '\n\n')
+            .replace(/\)\s*>\s+/g, ')\n\n> ')
+            .replace(/\n{3,}/g, '\n\n')
+    )
+    .join('');
 
   const lines = normalized.split('\n');
   const blocks: Array<
