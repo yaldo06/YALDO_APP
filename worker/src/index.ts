@@ -150,6 +150,50 @@ async function callGroq(messages: ChatMessage[], env: Env): Promise<ProviderResu
   return { ok: false, status: lastStatus, detail: lastDetail };
 }
 
+// Réponse en direct : on ne renvoie au site que le texte, sans infos du fournisseur
+async function streamGroq(messages: ChatMessage[], env: Env): Promise<Response | null> {
+  if (!env.GROQ_API_KEY) return null;
+  try {
+    const res = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.GROQ_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: (env.GROQ_MODEL || "").trim() || "openai/gpt-oss-120b",
+        messages,
+        temperature: 0.5,
+        max_tokens: 2500,
+        stream: true,
+      }),
+    });
+    if (!res.ok || !res.body) return null;
+
+    let buffer = "";
+    const encoder = new TextEncoder();
+    const onlyText = new TransformStream<string, Uint8Array>({
+      transform(chunk, controller) {
+        buffer += chunk;
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ") || line.includes("[DONE]")) continue;
+          try {
+            const text = JSON.parse(line.slice(6)).choices?.[0]?.delta?.content;
+            if (text) controller.enqueue(encoder.encode(text));
+          } catch {
+            // ligne illisible : ignorée
+          }
+        }
+      },
+    });
+
+    return new Response(res.body.pipeThrough(new TextDecoderStream()).pipeThrough(onlyText), {
+      headers: { ...corsHeaders, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" },
+    });
+  } catch {
+    return null;
+  }
+}
+
 async function callWorkersAI(
   messages: ChatMessage[],
   env: Env
@@ -308,7 +352,7 @@ export default {
         return jsonResponse({ success: false, error: "Trop de demandes. Réessaie dans une minute." }, 429);
       }
 
-      let body: { message?: unknown; history?: unknown; mode?: unknown };
+      let body: { message?: unknown; history?: unknown; mode?: unknown; stream?: unknown };
       try {
         body = await request.json();
       } catch {
@@ -332,7 +376,12 @@ export default {
       const wantsImage =
         /^\s*(peux[- ]tu\s+)?((g[ée]n[èée]rer?|cr[ée]{1,2}r?|fais|faire)([- ]moi)?\s+(une?\s+|l[’'])?(image|photo|illustration|dessin|logo|affiche)(?![a-zà-ÿ])|dessiner?([- ]moi)?\s+(une?|des)\s)/i.test(message);
 
-      if ((body.mode === "creation" || wantsImage) && env.AI) {
+      // En mode Création, un simple remerciement ou commentaire ne lance pas d'image
+      const text = message.replace(/^\[Mode: [^\]]+\]\s*/, "").replace(/\s*\(Réponds [^)]*\.\)$/, "").trim();
+      const smallTalk =
+        /^(ok(ay)?|d'accord|merci( beaucoup)?|super|cool|bien|g[ée]nial|parfait|bravo|waouh|wow|oui|non|salut|bonjour|bonsoir|quoi|(tr[èe]s )?(jolie?|belle?|beau)( image)?)[\s!.?]*$/i.test(text);
+
+      if ((wantsImage || (body.mode === "creation" && !smallTalk)) && env.AI) {
         try {
           const prompt = message.replace(/^\[Mode: [^\]]+\]\s*/, "").replace(/\s*\(Réponds [^)]*\.\)$/, "").slice(0, 2000);
           const out = (await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt })) as { image?: string };
@@ -361,6 +410,11 @@ export default {
         ...history.slice(-8).map((m) => ({ role: m.role, content: m.content.slice(0, 6000) })),
         { role: "user", content: message },
       ];
+
+      if (body.stream === true) {
+        const live = await streamGroq(messages, env);
+        if (live) return live;
+      }
 
       const groq = await callGroq(messages, env);
       if (groq.ok && groq.reply) {
