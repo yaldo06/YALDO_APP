@@ -8,6 +8,14 @@ export type ToolMode = 'chat' | 'recherche' | 'creation' | 'documents' | 'ingeni
 
 const API_BASE = 'https://yaldo-api-v1.yz0ne-ultimate.workers.dev';
 
+function lengthHint(mode?: ToolMode): string {
+  if (mode === 'creation') return '';
+  const length = localStorage.getItem('yaldo_longueur');
+  if (length === 'courte') return '\n\n(Réponds brièvement.)';
+  if (length === 'détaillée') return '\n\n(Réponds de façon détaillée.)';
+  return '';
+}
+
 export async function sendChatMessage(
   message: string,
   history: ChatMessage[] = [],
@@ -20,7 +28,7 @@ export async function sendChatMessage(
     headers: { 'Content-Type': 'application/json' },
     signal: options?.signal,
     body: JSON.stringify({
-      message: `${modePrefix}${message}`,
+      message: `${modePrefix}${message}${lengthHint(options?.mode)}`,
       mode: options?.mode ?? 'chat',
       history: history.map(({ role, content }) => ({ role, content })),
     }),
