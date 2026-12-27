@@ -2,6 +2,7 @@ export interface Env {
   AI?: {
     run: (model: string, input: Record<string, unknown>) => Promise<unknown>;
   };
+  LIMITER?: { limit: (o: { key: string }) => Promise<{ success: boolean }> };
   SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
   GROQ_API_KEY?: string;
@@ -271,7 +272,12 @@ export default {
         );
       }
 
-      let body: { message?: unknown; history?: unknown };
+      const ip = request.headers.get("CF-Connecting-IP") || "inconnu";
+      if (env.LIMITER && !(await env.LIMITER.limit({ key: ip })).success) {
+        return jsonResponse({ success: false, error: "Trop de demandes. Réessaie dans une minute." }, 429);
+      }
+
+      let body: { message?: unknown; history?: unknown; mode?: unknown };
       try {
         body = await request.json();
       } catch {
@@ -287,6 +293,25 @@ export default {
         );
       }
 
+      if (message.length > 4000) {
+        return jsonResponse({ success: false, error: "Message trop long (4000 caractères maximum)." }, 413);
+      }
+
+      if (body.mode === "creation" && env.AI) {
+        try {
+          const prompt = message.replace(/^\[Mode: CREATION\]\s*/, "").slice(0, 2000);
+          const out = (await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt })) as { image?: string };
+          if (!out.image) throw new Error("vide");
+          return jsonResponse({
+            success: true,
+            reply: "Voici ton image.",
+            images: [`data:image/jpeg;base64,${out.image}`],
+          });
+        } catch {
+          return jsonResponse({ success: false, error: "La création d'image a échoué. Réessaie." }, 502);
+        }
+      }
+
       const history = Array.isArray(body.history)
         ? body.history.filter(
             (item): item is { role: "user" | "assistant"; content: string } =>
@@ -298,7 +323,7 @@ export default {
 
       const messages: ChatMessage[] = [
         { role: "system", content: YALDO_SYSTEM_PROMPT },
-        ...history.slice(-8),
+        ...history.slice(-8).map((m) => ({ role: m.role, content: m.content.slice(0, 6000) })),
         { role: "user", content: message },
       ];
 
