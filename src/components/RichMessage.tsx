@@ -516,8 +516,8 @@ export function RichMessage({
           }}
         >
           {validImages.map((url, idx) => (
+            <div key={`img-${idx}`} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <img
-              key={`img-${idx}`}
               src={url}
               alt={`Visuel YALDO ${idx + 1}`}
               loading="lazy"
@@ -531,6 +531,24 @@ export function RichMessage({
                 border: '1px solid rgba(196, 154, 108, 0.25)'
               }}
             />
+              <a
+                href={url}
+                download={`yaldo-image-${Date.now()}-${idx + 1}.jpg`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  alignSelf: 'flex-start',
+                  padding: '8px 14px',
+                  borderRadius: 999,
+                  border: '1px solid rgba(196, 154, 108, 0.5)',
+                  color: 'inherit',
+                  textDecoration: 'none',
+                  fontSize: 13
+                }}
+              >
+                ⬇ Télécharger
+              </a>
+            </div>
           ))}
         </div>
       )}
