@@ -328,9 +328,13 @@ export default {
         return jsonResponse({ success: false, error: "Message trop long (4000 caractères maximum)." }, 413);
       }
 
-      if (body.mode === "creation" && env.AI) {
+      // « Génère une image de… » ou « dessine-moi… » : création sans changer de mode
+      const wantsImage =
+        /^\s*(peux[- ]tu\s+)?((g[ée]n[èée]rer?|cr[ée]{1,2}r?|fais|faire)([- ]moi)?\s+(une?\s+|l[’'])?(image|photo|illustration|dessin|logo|affiche)(?![a-zà-ÿ])|dessiner?([- ]moi)?\s+(une?|des)\s)/i.test(message);
+
+      if ((body.mode === "creation" || wantsImage) && env.AI) {
         try {
-          const prompt = message.replace(/^\[Mode: CREATION\]\s*/, "").slice(0, 2000);
+          const prompt = message.replace(/^\[Mode: [^\]]+\]\s*/, "").replace(/\s*\(Réponds [^)]*\.\)$/, "").slice(0, 2000);
           const out = (await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt })) as { image?: string };
           if (!out.image) throw new Error("vide");
           return jsonResponse({
