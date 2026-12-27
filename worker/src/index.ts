@@ -264,6 +264,37 @@ export default {
       });
     }
 
+    if (pathname === "/api/config" && request.method === "GET") {
+      const key = env.SUPABASE_ANON_KEY || "";
+      // Seule une clé publique peut sortir d'ici : jamais une clé secrète
+      let isPublic = key.startsWith("sb_publishable_");
+      try {
+        isPublic ||= JSON.parse(atob(key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role === "anon";
+      } catch {
+        // Ce n'est pas un jeton JWT
+      }
+      return env.SUPABASE_URL && isPublic
+        ? jsonResponse({ success: true, url: env.SUPABASE_URL.replace(/\/+$/, ""), key })
+        : jsonResponse({ success: false }, 503);
+    }
+
+    // Seule la clé publique (anon / publishable) peut être envoyée au site
+    if (pathname === "/api/config" && request.method === "GET") {
+      const key = env.SUPABASE_ANON_KEY || "";
+      let isPublic = key.startsWith("sb_publishable_");
+      try {
+        const payload = key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        isPublic = isPublic || JSON.parse(atob(payload)).role === "anon";
+      } catch {
+        // ce n'est pas une clé au format JWT
+      }
+      return jsonResponse(
+        isPublic && env.SUPABASE_URL
+          ? { success: true, url: env.SUPABASE_URL.replace(/\/+$/, ""), key }
+          : { success: false }
+      );
+    }
+
     if (pathname === "/api/chat" && request.method === "POST") {
       if (!env.GROQ_API_KEY && !env.AI && !env.OPENROUTER_API_KEY) {
         return jsonResponse(
