@@ -7,6 +7,9 @@
     "enabled": true
   },
   "preview_urls": false,
+  "ratelimits": [
+    { "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+  ],
   "ai": {
     "binding": "AI"
   }
